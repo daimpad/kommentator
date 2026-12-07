@@ -61,7 +61,7 @@ es zwei Dateien, die man neben die Seite legt.
 
 | | |
 |---|---|
-| **Markieren und kommentieren** | Textstellen mit Maus oder Touch, auch über mehrere Absätze und verschachtelte Elemente hinweg |
+| **Markieren und kommentieren** | Textstellen mit Maus, Touch oder Tastatur, auch über mehrere Absätze und verschachtelte Elemente hinweg. Gelöscht? Zehn Sekunden lang „rückgängig“ |
 | **Elemente kommentieren** | nicht nur Text: ganze Boxen, Container und Bilder anklicken (W3C `CssSelector`) |
 | **Punkte anheften** | an eine genaue Stelle einen Pin setzen, Element-relativ verankert |
 | **Ganze Seite oder Randspalte** | Notizen in einer Spalte *oder* schwebend — dann ist die komplette Seite kommentierbar, ohne das Layout umzubauen |
@@ -70,7 +70,7 @@ es zwei Dateien, die man neben die Seite legt.
 | **Alles in einer Tabelle** | optional: neue Kommentare melden sich an ein Google Sheet oder einen eigenen Endpunkt. Ohne Adresse verlässt nichts den Browser |
 | **Aufgeräumte Oberfläche** | ein Knopf unten rechts, ziehbare Notizspalte, Kurzanleitung, Hell- und Dunkelmodus |
 | **Themebar** | alles über CSS-Variablen; die Demo trägt ein anderes Erscheinungsbild als das Werkzeug |
-| **Barrierearm** | Tastaturfokus mit Fokusfalle in Dialogen, ARIA, `prefers-reduced-motion`, bis 380 px |
+| **Barrierearm** | Alles ohne Maus bedienbar, Tippziele ab 44 px, Fokusfalle in Dialogen, ARIA, `prefers-reduced-motion`, bis 320 px und 200 % Zoom |
 | **Überall einbindbar** | statische Seite oder WordPress-Plugin; das Plugin bringt eine Einstellungsseite mit |
 | **Winzig** | zwei Dateien, kein Framework, kein `localStorage` |
 

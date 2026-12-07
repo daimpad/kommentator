@@ -80,6 +80,13 @@
     meldungHeruntergeladen: "Datei heruntergeladen",
     meldungEntwurf:     "Erst den offenen Kommentar speichern oder verwerfen",
     meldungEscNochmal:  "Noch einmal Esc verwirft den Entwurf",
+    meldungWiederhergestellt: "Kommentar wiederhergestellt",
+    rueckgaengig:       "rückgängig",
+    // Auf dem Telefon öffnet das Feld nicht schon beim ersten Loslassen —
+    // sonst ließe sich die Auswahl nie über ein Wort hinaus ziehen.
+    auswahlKommentieren:"Kommentieren",
+    hinweisElement:     "Element wählen: anklicken – oder mit ↓/↑ ansteuern und Enter drücken. Esc beendet.",
+    hinweisPunkt:       "Punkt anheften: an die Stelle klicken – oder mit ↓/↑ ein Element ansteuern und Enter drücken. Esc beendet.",
     markierungAria:     "Kommentar",        // Präfix für aria-label der Markierung
     notizSpringt:       "zur Markierung springen",
     stelleFehlt:        "Stelle nicht gefunden — der Text hat sich wohl geändert",
@@ -90,7 +97,7 @@
     hilfeSchliessen:    "Schließen",
     themeAria:          "Hell-/Dunkelmodus umschalten",
     hilfeSchritte: [
-      ["Markieren", "Textstelle mit der Maus oder per Touch markieren, um sie zu kommentieren."],
+      ["Markieren", "Textstelle mit der Maus markieren, um sie zu kommentieren. Auf dem Telefon die Auswahl ziehen und dann „Kommentieren“ antippen. Mit der Tastatur: Umschalt + Pfeiltasten (Caret-Browsing, F7), dann Umschalt loslassen."],
       ["Verbinden", "Klick auf eine Markierung oder eine Notiz hebt beide gemeinsam hervor."],
       ["Bearbeiten", "Eigene Notizen lassen sich über „bearbeiten“ und „löschen“ ändern."],
       ["Herunterladen", "„Kommentare (JSON)“ speichert die eigenen Kommentare als Datei."],
@@ -104,11 +111,9 @@
     groesseAria:        "Randspalte breiter oder schmaler ziehen",
     elementBtn:         "Element kommentieren",
     elementBtnAktiv:    "Element-Auswahl beenden",
-    elementAria:        "Element-Auswahl umschalten",
     elementLabel:       "Element",
     punktBtn:           "Punkt anheften",
     punktBtnAktiv:      "Anheften beenden",
-    punktAria:          "Punkt-Modus umschalten",
     punktLabel:         "Punkt",
     sendenBtn:          "Alle senden",
     sendenTitel:        "Alle eigenen Kommentare an die zentrale Tabelle senden",
@@ -122,7 +127,8 @@
     artPunkt:           "Punkt",
     aktionNeu:          "neu",
     aktionGeaendert:    "geändert",
-    aktionGeloescht:    "gelöscht"
+    aktionGeloescht:    "gelöscht",
+    aktionWiederhergestellt: "wiederhergestellt"
   };
 
   var idSeed = 0; // fortlaufend, damit gleichzeitig erzeugte Ids eindeutig bleiben
@@ -409,8 +415,11 @@
         elementBtn = el("button", "kommentare-btn kommentare-mode-toggle kommentare-el-toggle");
         elementBtn.type = "button";
         elementBtn.textContent = T.elementBtn;
+        // Kein abweichendes aria-label: Der vorgelesene Name muss den
+        // sichtbaren enthalten (WCAG 2.5.3), sonst greift Sprachsteuerung
+        // („klicke Element kommentieren") ins Leere. Den Zustand trägt
+        // aria-pressed.
         elementBtn.setAttribute("aria-pressed", "false");
-        elementBtn.setAttribute("aria-label", T.elementAria);
       }
       this._elementBtn = elementBtn;
       var pointBtn = null;
@@ -419,7 +428,6 @@
         pointBtn.type = "button";
         pointBtn.textContent = T.punktBtn;
         pointBtn.setAttribute("aria-pressed", "false");
-        pointBtn.setAttribute("aria-label", T.punktAria);
       }
       this._pointBtn = pointBtn;
 
@@ -495,13 +503,20 @@
       var compose = el("div", "kommentare-compose kommentare-scope kommentare-hidden");
       compose.setAttribute("role", "dialog");
       compose.setAttribute("aria-label", T.titel);
+      // Welche Stelle gerade kommentiert wird — sichtbar über dem Feld und
+      // für Vorlesehilfen als Beschreibung des Feldes. Vorher verschwand die
+      // Auswahl beim Öffnen, und man schrieb ins Blaue.
+      var zitat = el("p", "kommentare-compose-zitat");
+      zitat.id = "kommentare-zitat-" + newId();
       var textarea = el("textarea");
       textarea.placeholder = T.kommentarPlatzhalter;
+      textarea.setAttribute("aria-describedby", zitat.id);
       var row = el("div", "kommentare-compose-row");
       var cancelBtn = el("button", "kommentare-btn"); cancelBtn.type = "button"; cancelBtn.textContent = T.abbrechen;
       var saveBtn = el("button", "kommentare-btn"); saveBtn.type = "button"; saveBtn.textContent = T.speichern;
       row.appendChild(cancelBtn);
       row.appendChild(saveBtn);
+      compose.appendChild(zitat);
       compose.appendChild(textarea);
       compose.appendChild(row);
 
@@ -559,6 +574,7 @@
       this._exportBtn = exportBtn;
       this._composeEl = compose;
       this._composeText = textarea;
+      this._composeZitat = zitat;
       this._cancelBtn = cancelBtn;
       this._saveBtn = saveBtn;
       this._fileIn = fileIn;
@@ -654,6 +670,22 @@
       document.body.appendChild(fileIn);
       this._insertedNodes.push(compose, fileIn);
 
+      // Telefon: Knopf an der Auswahl. Das Feld öffnet erst auf Antippen —
+      // vorher öffnete es beim ersten Loslassen mit einem einzigen Wort, und
+      // die Ziehgriffe zum Erweitern waren weg.
+      if (!this.readOnly) {
+        var auswahl = el("div", "kommentare-auswahl kommentare-scope kommentare-hidden");
+        auswahl.setAttribute("data-kommentare-ui", "1");
+        var auswahlKnopf = el("button", "kommentare-btn kommentare-btn-primary kommentare-auswahl-knopf");
+        auswahlKnopf.type = "button";
+        auswahlKnopf.textContent = T.auswahlKommentieren;
+        auswahl.appendChild(auswahlKnopf);
+        document.body.appendChild(auswahl);
+        this._insertedNodes.push(auswahl);
+        this._auswahlEl = auswahl;
+        this._auswahlKnopf = auswahlKnopf;
+      }
+
       // Statuszeile: kurze Rückmeldung nach Speichern, Löschen, Laden.
       // role=status liest Vorlesehilfen den Text vor, ohne den Fokus zu
       // verschieben — vorher gab es nur Stille oder ein blockierendes alert().
@@ -698,10 +730,45 @@
       var self = this;
 
       this._onMouseUp = function () { self._handleSelection(); };
-      this._onTouchEnd = function () {
-        // Auf Touch-Geräten steht die Auswahl erst nach dem Loslassen fest.
-        global.setTimeout(function () { self._handleSelection(); }, 0);
+      // Wer beim Markieren über den Rand des Containers hinauszieht, lässt
+      // außerhalb los — das mouseup am Container kommt dann nie an.
+      this._onMouseDown = function () { self._mausGedrueckt = true; self._touch = false; };
+      this._onDocMouseUp = function (e) {
+        if (!self._mausGedrueckt) return;
+        self._mausGedrueckt = false;
+        if (self.container.contains(e.target)) return; // erledigt _onMouseUp
+        self._handleSelection();
       };
+      // Tastatur: Umschalt + Pfeiltasten markieren (Caret-Browsing, F7);
+      // Loslassen von Umschalt beendet die Auswahl wie das Loslassen der Maus.
+      this._onKeyUp = function (e) {
+        if (e.key !== "Shift" || self._mode) return;
+        self._handleSelection();
+      };
+      // Telefon: Auswahl erst festhalten, wenn sie fertig gezogen ist. Statt
+      // das Feld sofort zu öffnen, erscheint ein Knopf an der Auswahl.
+      this._onTouchStart = function () { self._touch = true; };
+      this._onTouchEnd = function () {
+        global.setTimeout(function () { self._auswahlKnopfPruefen(); }, 0);
+      };
+      this._onSelChange = function () {
+        if (!self._touch) return;
+        if (self._selTimer) global.clearTimeout(self._selTimer);
+        self._selTimer = global.setTimeout(function () { self._auswahlKnopfPruefen(); }, 120);
+      };
+      if (this._auswahlKnopf) {
+        // Mit der Maus darf der Druck auf den Knopf die Auswahl nicht
+        // aufheben. Für Touch NICHT: preventDefault auf touchstart
+        // unterdrückt den Klick ganz — dort gilt die gemerkte Auswahl.
+        this._onKnopfDown = function (e) { e.preventDefault(); };
+        this._onKnopfClick = function () {
+          var a = self._auswahlLesen() || self._touchAuswahl;
+          self._auswahlKnopfWeg();
+          if (a) self._auswahlUebernehmen(a);
+        };
+        this._auswahlKnopf.addEventListener("mousedown", this._onKnopfDown);
+        this._auswahlKnopf.addEventListener("click", this._onKnopfClick);
+      }
       this._onContainerClick = function (e) {
         var m = e.target.closest("mark.kommentare-mark");
         if (m && self.container.contains(m)) self._focusAnno(m.dataset.annoId);
@@ -713,7 +780,12 @@
       };
       if (!this.readOnly) {
         this.container.addEventListener("mouseup", this._onMouseUp);
+        this.container.addEventListener("mousedown", this._onMouseDown);
+        document.addEventListener("mouseup", this._onDocMouseUp);
+        document.addEventListener("keyup", this._onKeyUp);
+        this.container.addEventListener("touchstart", this._onTouchStart);
         this.container.addEventListener("touchend", this._onTouchEnd);
+        document.addEventListener("selectionchange", this._onSelChange);
       }
       this.container.addEventListener("click", this._onContainerClick);
       this.container.addEventListener("keydown", this._onContainerKey);
@@ -848,7 +920,37 @@
           if (self._mode === "element") self._selectElement(t);
           else self._placePoint(t, e.clientX, e.clientY);
         };
-        this._onElKey = function (e) { if (e.key === "Escape" && self._mode) self._setMode(null); };
+        // Ohne Maus: ↓/↑ steuern Elemente an, Enter wählt, Esc beendet.
+        this._onElKey = function (e) {
+          if (!self._mode) return;
+          if (e.key === "Escape") {
+            var knopf = self._mode === "element" ? self._elementBtn : self._pointBtn;
+            self._setMode(null);
+            // Zurück zum Ausgangspunkt — liegt der Modus-Knopf im jetzt
+            // geschlossenen Menü, zum Menü-Knopf.
+            var sichtbar = knopf && knopf.getClientRects().length > 0;
+            var ziel = sichtbar ? knopf : self._fabEl;
+            if (ziel) { try { ziel.focus(); } catch (_) {} }
+            return;
+          }
+          if (e.altKey || e.ctrlKey || e.metaKey || self._inEditable(e.target)) return;
+          if (e.key === "ArrowDown" || e.key === "ArrowRight") {
+            e.preventDefault(); self._tastaturZiel(1);
+          } else if (e.key === "ArrowUp" || e.key === "ArrowLeft") {
+            e.preventDefault(); self._tastaturZiel(-1);
+          } else if (e.key === "Enter" && self._kbZiel && self.container.contains(self._kbZiel)) {
+            // preventDefault verhindert zugleich, dass Enter den noch
+            // fokussierten Modus-Knopf auslöst und den Modus beendet.
+            e.preventDefault();
+            var t = self._kbZiel;
+            self._kbZiel = null;
+            if (self._mode === "element") self._selectElement(t);
+            else {
+              var b = t.getBoundingClientRect();
+              self._placePoint(t, b.left + b.width / 2, b.top + b.height / 2);
+            }
+          }
+        };
         this.container.addEventListener("mousemove", this._onElMove);
         this.container.addEventListener("click", this._onElClick, true);
         document.addEventListener("keydown", this._onElKey);
@@ -904,8 +1006,53 @@
         this._pointBtn.setAttribute("aria-pressed", onP ? "true" : "false");
         this._pointBtn.textContent = onP ? T.punktBtnAktiv : T.punktBtn;
       }
-      if (!this._mode) this._hideHover();
-      else if (this._panelEl) this._toggleMenu(false); // Menü schließen, Sicht frei
+      this._kbZiel = null;
+      if (!this._mode) {
+        this._hideHover();
+        if (this._statusBleibt) this._meldungWeg();
+      } else {
+        if (this._panelEl) this._toggleMenu(false); // Menü schließen, Sicht frei
+        // Was jetzt geht — sichtbar und für Vorlesehilfen, solange der Modus läuft.
+        this._melde(this._mode === "element" ? T.hinweisElement : T.hinweisPunkt, 0);
+      }
+    },
+    // Elemente, die sich per Tastatur ansteuern lassen: Inhalt, nicht jede
+    // Hülle. Reihenfolge = Dokumentreihenfolge.
+    _kandidaten: function () {
+      var self = this;
+      var liste = this.container.querySelectorAll(
+        "h1,h2,h3,h4,h5,h6,p,li,dt,dd,blockquote,pre,figure,img,picture,video,audio," +
+        "iframe,canvas,svg,table,th,td,a,button,input,select,textarea,label");
+      return Array.prototype.filter.call(liste, function (e) {
+        if (self._elementTargetFrom(e) !== e) return false;
+        var b = e.getBoundingClientRect();
+        return b.width > 0 && b.height > 0;
+      });
+    },
+    _tastaturZiel: function (richtung) {
+      var liste = this._kandidaten();
+      if (!liste.length) return;
+      var i = liste.indexOf(this._kbZiel);
+      if (i === -1) {
+        // Beim ersten Druck dort anfangen, wo man gerade ist: beim ersten
+        // Element, das im Bild liegt.
+        i = 0;
+        for (var k = 0; k < liste.length; k++) {
+          if (liste[k].getBoundingClientRect().bottom > 0) { i = k; break; }
+        }
+      } else {
+        i = Math.min(liste.length - 1, Math.max(0, i + richtung));
+      }
+      var t = this._kbZiel = liste[i];
+      try { t.scrollIntoView({ block: "nearest" }); } catch (_) {}
+      if (this._mode === "element") this._showHover(t);
+      else {
+        var b = t.getBoundingClientRect();
+        this._showHoverPoint(b.left + b.width / 2, b.top + b.height / 2);
+      }
+      var fp = this._fingerprint(t);
+      this._melde(this.texte.elementLabel + " " + (i + 1) + "/" + liste.length + ": " +
+        t.tagName.toLowerCase() + (fp ? " „" + fp + "“" : ""), 0);
     },
     // Ursprung des Bezugssystems der absolut positionierten Overlays.
     // Die Overlay-Ebene liegt bei top:0/left:0 ihres containing blocks; ihre
@@ -1016,6 +1163,7 @@
         tag: elm.tagName.toLowerCase(), fingerprint: this._fingerprint(elm)
       };
       this._setMode(null);
+      this._showHover(elm);   // die Stelle bleibt sichtbar, solange man schreibt
       this._openCompose(elm.getBoundingClientRect());
     },
     // Punkt an eine Stelle heften: Element + relative Position (rx,ry) darin.
@@ -1034,6 +1182,7 @@
         tag: elm.tagName.toLowerCase(), fingerprint: this._fingerprint(elm), rx: rx, ry: ry
       };
       this._setMode(null);
+      this._showHoverPoint(clientX, clientY);
       this._openCompose({ left: clientX, right: clientX, top: clientY, bottom: clientY });
     },
     _renderOverlays: function () {
@@ -1299,7 +1448,7 @@
       }
       return out;
     },
-    _wrapRange: function (start, end, id, vorab) {
+    _wrapRange: function (start, end, id, vorab, vorlaeufig) {
       var anno = this.annos.get(id);
       var label = anno
         ? (this.texte.markierungAria + " " + this.texte.von + " " +
@@ -1325,11 +1474,18 @@
         var range = document.createRange();
         range.setStart(h.node, h.from);
         range.setEnd(h.node, h.to);
-        var m = el("mark", "kommentare-mark");
-        m.dataset.annoId = id;
-        m.setAttribute("role", "button");
-        m.setAttribute("tabindex", "0");
-        m.setAttribute("aria-label", label);
+        var m;
+        if (vorlaeufig) {
+          // Nur Anzeige, solange das Feld offen ist: kein Tab-Halt, keine
+          // Rolle, nicht als Kommentar zählbar (eigene Klasse).
+          m = el("mark", "kommentare-vorlaeufig");
+        } else {
+          m = el("mark", "kommentare-mark");
+          m.dataset.annoId = id;
+          m.setAttribute("role", "button");
+          m.setAttribute("tabindex", "0");
+          m.setAttribute("aria-label", label);
+        }
         // Range liegt innerhalb eines einzelnen Textknotens -> surroundContents ist
         // sicher; overlappende Annotationen ergeben verschachtelte <mark>. Zur
         // Sicherheit dennoch abgefangen.
@@ -1347,17 +1503,26 @@
       return this.container.querySelectorAll(
         'mark.kommentare-mark[data-anno-id="' + cssEscape(id) + '"]');
     },
-    _unwrapMarks: function () {
-      var marks = this.container.querySelectorAll("mark.kommentare-mark");
+    // <mark>-Elemente auflösen, Inhalt an Ort und Stelle lassen.
+    // normalize() NUR auf den betroffenen Elternknoten — dokumentweit würde
+    // es fremd verwaltetes DOM (Block-Editor/React) unter den Füßen
+    // wegziehen, wenn der Container die ganze Seite umfasst.
+    _auspacken: function (marks) {
       var eltern = [];
-      marks.forEach(function (m) {
+      Array.prototype.forEach.call(marks, function (m) {
         var p = m.parentNode;
+        if (!p) return;
         while (m.firstChild) p.insertBefore(m.firstChild, m);
         p.removeChild(m);
         if (eltern.indexOf(p) === -1) eltern.push(p);
       });
-      // gezielt statt dokumentweit (siehe _removeAnno)
-      eltern.forEach(function (p) { p.normalize(); });
+      eltern.forEach(function (p) { if (p.isConnected !== false) p.normalize(); });
+    },
+    _unwrapMarks: function () {
+      this._auspacken(this.container.querySelectorAll("mark.kommentare-mark"));
+    },
+    _vorlaeufigWeg: function () {
+      this._auspacken(this.container.querySelectorAll("mark.kommentare-vorlaeufig"));
     },
 
     // Beste Verankerung finden: exakte Position, sonst per Wortlaut mit
@@ -1440,40 +1605,112 @@
       if (!e || !e.closest) return false;
       return !!e.closest('input,textarea,select,[contenteditable=""],[contenteditable="true"]');
     },
-    _handleSelection: function () {
-      if (this.readOnly || this._mode) return;
+    // Die aktuelle Auswahl als Textstelle lesen — oder null, wenn sie nicht
+    // kommentierbar ist. Ändert nichts.
+    _auswahlLesen: function () {
+      if (this.readOnly || this._mode) return null;
       var sel = window.getSelection();
-      if (!sel.rangeCount || sel.isCollapsed) return;
+      if (!sel || !sel.rangeCount || sel.isCollapsed) return null;
       var r = sel.getRangeAt(0);
-      if (!this.container.contains(r.commonAncestorContainer)) return;
+      var c = this.container;
+      if (!c.contains(r.commonAncestorContainer)) {
+        // Über den Rand hinausgezogen: auf den Container zuschneiden statt
+        // verwerfen. Beginnt und endet die Auswahl draußen, ist sie nicht
+        // gemeint.
+        var startDrin = c.contains(r.startContainer), endeDrin = c.contains(r.endContainer);
+        if (!startDrin && !endeDrin) return null;
+        r = r.cloneRange();
+        if (!startDrin) r.setStart(c, 0);
+        if (!endeDrin) r.setEnd(c, c.childNodes.length);
+      }
       // Auswahl, die in der Werkzeug-UI beginnt/endet (z. B. Notiz-Panel bei
       // container=body), würde stille Offset-Fehler erzeugen -> abbrechen.
-      if (this._inToolUi(r.startContainer) || this._inToolUi(r.endContainer)) return;
+      if (this._inToolUi(r.startContainer) || this._inToolUi(r.endContainer)) return null;
       // Auswahl in Eingabefeldern/Editoren gehört dem Bearbeiten, nicht uns.
-      if (this._inEditable(r.startContainer) || this._inEditable(r.endContainer)) return;
+      if (this._inEditable(r.startContainer) || this._inEditable(r.endContainer)) return null;
       var start = this._globalOffset(r.startContainer, r.startOffset);
       var end = this._globalOffset(r.endContainer, r.endOffset);
       if (start > end) { var tmp = start; start = end; end = tmp; }
       var full = this._plainText();
       var raw = full.slice(start, end);
       var quote = raw.trim();
-      if (!quote) return;
+      if (!quote) return null;
       // Trim-Korrektur der Offsets
       var lead = raw.length - raw.trimStart().length;
       start += lead; end = start + quote.length;
-      if (this._entwurfSchuetzen()) return;
-      this._editing = null;
-      this.pending = {
+      return {
         start: start, end: end, quote: quote,
         prefix: full.slice(Math.max(0, start - 32), start),
-        suffix: full.slice(end, end + 32)
+        suffix: full.slice(end, end + 32),
+        rect: r.getBoundingClientRect()
       };
-      this._openCompose(r.getBoundingClientRect());
-      sel.removeAllRanges();
+    },
+    _auswahlUebernehmen: function (a) {
+      if (this._entwurfSchuetzen()) return;
+      this._editing = null;
+      this.pendingEl = null;     // sonst speicherte „Speichern" einen
+      this.pendingPoint = null;  // vorher gewählten Element-Kommentar
+      this._hideHover();
+      this._vorlaeufigWeg();
+      this.pending = { start: a.start, end: a.end, quote: a.quote, prefix: a.prefix, suffix: a.suffix };
+      var sel = window.getSelection();
+      if (sel) sel.removeAllRanges();
+      this._auswahlKnopfWeg();
+      // Die Stelle bleibt sichtbar, solange man schreibt.
+      this._wrapRange(a.start, a.end, "", null, true);
+      this._openCompose(a.rect);
+    },
+    _handleSelection: function () {
+      var a = this._auswahlLesen();
+      if (a) this._auswahlUebernehmen(a);
+    },
+    // Telefon: Knopf „Kommentieren" unter die fertige Auswahl setzen. Unter,
+    // nicht über — darüber legen iOS und Android ihr eigenes Menü.
+    _auswahlKnopfPruefen: function () {
+      var k = this._auswahlEl;
+      if (!k) return;
+      var a = this._auswahlLesen();
+      // Ohne Auswahl ausblenden, die gemerkte aber behalten: Das Antippen
+      // des Knopfes selbst hebt die Auswahl auf, kurz bevor der Klick kommt.
+      if (!a) { k.classList.add("kommentare-hidden"); return; }
+      this._touchAuswahl = a;
+      k.classList.remove("kommentare-hidden");
+      var vw = document.documentElement.clientWidth;
+      var vh = document.documentElement.clientHeight;
+      var kw = k.offsetWidth, kh = k.offsetHeight;
+      var x = Math.min(Math.max(8, a.rect.left), vw - kw - 8);
+      var y = a.rect.bottom + 12;
+      if (y + kh > vh - 8) y = Math.max(8, a.rect.top - kh - 12);
+      k.style.left = Math.max(8, x) + "px";
+      k.style.top = y + "px";
+    },
+    _auswahlKnopfWeg: function () {
+      if (this._auswahlEl) this._auswahlEl.classList.add("kommentare-hidden");
+      this._touchAuswahl = null;
+    },
+    // Wie die Notiz ihre Stelle zitiert — auch im Eingabefeld verwendet.
+    _zitatVon: function (a) {
+      var T = this.texte;
+      if (a.kind === "element") {
+        return "⬚ " + (a.tag || T.elementLabel) + (a.fingerprint ? ": „" + a.fingerprint + "“" : "");
+      }
+      if (a.kind === "point") return "◆ " + T.punktLabel + (a.tag ? " · " + a.tag : "");
+      return "„" + zitatAnzeige(a.quote) + "“";
     },
 
     _openCompose: function (rect) {
       var c = this._composeEl;
+      var bearbeitet = this._editing && this.annos.get(this._editing);
+      var stelle = bearbeitet ? bearbeitet
+        : this.pending ? { kind: "text", quote: this.pending.quote }
+        : this.pendingEl ? { kind: "element", tag: this.pendingEl.tag, fingerprint: this.pendingEl.fingerprint }
+        : this.pendingPoint ? { kind: "point", tag: this.pendingPoint.tag }
+        : null;
+      // Zitat VOR dem Vermessen setzen: es ändert die Höhe des Feldes.
+      if (this._composeZitat) {
+        this._composeZitat.textContent = stelle ? this._zitatVon(stelle) : "";
+        this._composeZitat.classList.toggle("kommentare-hidden", !stelle);
+      }
       c.classList.remove("kommentare-hidden");
       var cw = c.offsetWidth, ch = c.offsetHeight;
       var vw = document.documentElement.clientWidth;
@@ -1484,8 +1721,7 @@
       if (y + ch > vh) y = rect.top - ch - 6;
       c.style.left = Math.max(8, x) + "px";
       c.style.top = Math.max(8, y) + "px";
-      var current = this._editing && this.annos.has(this._editing)
-        ? this.annos.get(this._editing).body : "";
+      var current = bearbeitet ? bearbeitet.body : "";
       this._composeText.value = current;
       this._composeStart = current;
       this._escBereit = 0;
@@ -1522,6 +1758,8 @@
       this.pendingEl = null;
       this.pendingPoint = null;
       this._editing = null;
+      this._vorlaeufigWeg();
+      if (!this._mode) this._hideHover();
       if (fokusAuf) this._fokusAufAnno(fokusAuf);
     },
     // Nach dem Speichern dorthin springen, worum es ging: erst die Markierung,
@@ -1599,6 +1837,7 @@
         created: new Date().toISOString()
       };
       this.annos.set(id, anno);
+      this._vorlaeufigWeg();   // vorläufige Anzeige weg, echte Markierung her
       this._wrapRange(p.start, p.end, id);
       this._closeCompose(id);
       this._melde(this.texte.meldungGespeichert);
@@ -1644,16 +1883,9 @@
           String(a.body || "").slice(0, 80) + " — " + T.notizSpringt);
         var mine = a.author === self.autor;
         var quoteEl = el("blockquote");
-        if (a.kind === "element") {
-          note.classList.add("kommentare-note-element");
-          quoteEl.textContent = "⬚ " + (a.tag || T.elementLabel) +
-            (a.fingerprint ? ": „" + a.fingerprint + "“" : "");
-        } else if (a.kind === "point") {
-          note.classList.add("kommentare-note-point");
-          quoteEl.textContent = "◆ " + T.punktLabel + (a.tag ? " · " + a.tag : "");
-        } else {
-          quoteEl.textContent = "„" + zitatAnzeige(a.quote) + "“";
-        }
+        if (a.kind === "element") note.classList.add("kommentare-note-element");
+        else if (a.kind === "point") note.classList.add("kommentare-note-point");
+        quoteEl.textContent = self._zitatVon(a);
         var bodyEl = el("div", "kommentare-note-body");
         bodyEl.textContent = a.body;
         // Findet sich die Stelle nicht mehr (Text geändert, Element weg),
@@ -1675,9 +1907,15 @@
         metaEl.appendChild(nameEl);
         if (mine && !self.readOnly) {
           var btnWrap = el("span", "kommentare-note-actions");
+          // Jede Notiz hat diese beiden Knöpfe. Ohne Zusatz hört man in der
+          // Knopfliste nur zehnmal „löschen“. Der Name beginnt mit dem
+          // sichtbaren Wort (WCAG 2.5.3), danach der Anfang des Kommentars.
+          var auszug = zitatAnzeige(a.body);
+          if (auszug.length > 40) auszug = auszug.slice(0, 40) + "…";
           var editBtn = el("button", "kommentare-btn");
           editBtn.type = "button";
           editBtn.textContent = T.bearbeiten;
+          editBtn.setAttribute("aria-label", T.bearbeiten + ": " + auszug);
           editBtn.addEventListener("click", function (e) {
             e.stopPropagation();
             self._startEdit(a.id);
@@ -1685,6 +1923,7 @@
           var delBtn = el("button", "kommentare-btn");
           delBtn.type = "button";
           delBtn.textContent = T.loeschen;
+          delBtn.setAttribute("aria-label", T.loeschen + ": " + auszug);
           delBtn.addEventListener("click", function (e) {
             e.stopPropagation();
             self._removeAnno(a.id);
@@ -1753,24 +1992,80 @@
       // sonst tippt man in ein Feld, dessen Notiz es nicht mehr gibt, und der
       // Text verschwindet beim Speichern kommentarlos.
       if (this._editing === id) this._closeCompose();
+      // Platz der Notiz merken: Dort erscheint gleich „rückgängig“.
+      var alteNotiz = this._notesEl.querySelector('.kommentare-note[data-anno-id="' + cssEscape(id) + '"]');
+      var platz = alteNotiz ? Array.prototype.indexOf.call(this._notesEl.children, alteNotiz) : -1;
       this.annos.delete(id);
       // jedes Teilstück auflösen — sonst bleiben sichtbare Markierungen ohne
       // zugehörige Notiz stehen
-      // normalize() NUR auf den betroffenen Elternknoten — dokumentweit würde
-      // es fremd verwaltetes DOM (Block-Editor/React) unter den Füßen
-      // wegziehen, wenn der Container die ganze Seite umfasst.
-      var teile = this._marksOf(id), eltern = [];
-      teile.forEach(function (m) {
-        var p = m.parentNode;
-        while (m.firstChild) p.insertBefore(m.firstChild, m);
-        p.removeChild(m);
-        if (eltern.indexOf(p) === -1) eltern.push(p);
-      });
-      eltern.forEach(function (p) { p.normalize(); });
+      this._auspacken(this._marksOf(id));
       this._render();
-      if (weg) this._melde(this.texte.meldungGeloescht);
+      if (weg) {
+        this._melde(this.texte.meldungGeloescht);
+        this._rueckgaengigAnbieten(weg, platz);
+      }
       if (this.onDelete) this.onDelete(id);
       this._webhookAuto(weg, this.texte.aktionGeloescht);
+      this._emitChange();
+    },
+
+    // Löschen war endgültig, und der Fokus fiel danach auf <body>. Jetzt
+    // steht an der Stelle der Notiz eine Zeile „Kommentar gelöscht —
+    // rückgängig“, und der Fokus liegt auf diesem Knopf.
+    _rueckgaengigAnbieten: function (a, platz) {
+      var self = this, T = this.texte;
+      var zeile = el("div", "kommentare-note kommentare-note-geloescht");
+      zeile.setAttribute("role", "listitem");
+      var text = el("span");
+      text.textContent = T.meldungGeloescht;
+      var knopf = el("button", "kommentare-btn");
+      knopf.type = "button";
+      knopf.textContent = T.rueckgaengig;
+      var auszug = zitatAnzeige(a.body);
+      if (auszug.length > 40) auszug = auszug.slice(0, 40) + "…";
+      knopf.setAttribute("aria-label", T.rueckgaengig + ": " + auszug);
+      knopf.addEventListener("click", function (e) {
+        e.stopPropagation();
+        self._wiederherstellen(a);
+      });
+      zeile.appendChild(text);
+      zeile.appendChild(knopf);
+      var vor = platz >= 0 ? this._notesEl.children[platz] : null;
+      this._notesEl.insertBefore(zeile, vor || null);
+      this._emptyEl.classList.add("kommentare-hidden");
+      try { knopf.focus(); } catch (_) {}
+      // Nach 10 s verschwindet die Zeile — aber nie unter dem Fokus weg,
+      // sonst landete er wieder auf <body>.
+      var aufraeumen = function () {
+        if (!zeile.parentNode) return;
+        if (zeile.contains(document.activeElement)) {
+          zeile.addEventListener("focusout", function nachher() {
+            zeile.removeEventListener("focusout", nachher);
+            global.setTimeout(aufraeumen, 0);
+          });
+          return;
+        }
+        zeile.parentNode.removeChild(zeile);
+        if (self._emptyEl) self._emptyEl.classList.toggle("kommentare-hidden", self.annos.size > 0);
+      };
+      global.setTimeout(aufraeumen, 10000);
+    },
+    _wiederherstellen: function (a) {
+      if (!a || this.annos.has(a.id)) return;
+      this.annos.set(a.id, a);
+      if (a.kind !== "element" && a.kind !== "point") {
+        var anker = this._findAnchor(this._plainText(), a);
+        if (anker) {
+          a.pos = { start: anker.start, end: anker.end };
+          this._wrapRange(anker.start, anker.end, a.id);
+        }
+      }
+      this._render();
+      this._melde(this.texte.meldungWiederhergestellt);
+      var note = this._notesEl.querySelector('.kommentare-note[data-anno-id="' + cssEscape(a.id) + '"]');
+      if (note) { try { note.focus(); } catch (_) {} }
+      if (this.onCreate) this.onCreate(toW3C(a));
+      this._webhookAuto(a, this.texte.aktionWiederhergestellt);
       this._emitChange();
     },
 
@@ -1965,26 +2260,43 @@
      * und über role=status für Vorlesehilfen. Gleicher Text zweimal
      * hintereinander wird erneut angesagt (erst leeren, dann setzen).
      */
-    _melde: function (text) {
+    // dauer: Millisekunden bis zum Ausblenden (Standard 4,5 s); 0 = bleibt,
+    // bis eine neue Meldung kommt oder _meldungWeg() sie nimmt (Hinweis im
+    // Element-/Punkt-Modus).
+    _melde: function (text, dauer) {
       var el = this._statusEl;
       if (!el || !text) return;
       var self = this;
       if (this._statusTimer) global.clearTimeout(this._statusTimer);
+      this._statusTimer = null;
+      this._statusBleibt = dauer === 0;
+      var nr = this._meldungNr = (this._meldungNr || 0) + 1;
       el.textContent = "";
       global.setTimeout(function () {
-        if (!self._statusEl) return;
+        if (!self._statusEl || self._meldungNr !== nr) return;
         el.textContent = text;
         el.classList.add("is-sichtbar");
       }, 30);
+      if (dauer === 0) return;
       var timer = this._statusTimer = global.setTimeout(function () {
+        if (self._meldungNr !== nr) return;
         el.classList.remove("is-sichtbar");
         // Nach dem Ausblenden leeren, damit der Text nicht im virtuellen
         // Lesecursor hängen bleibt — es sei denn, inzwischen kam Neues.
         global.setTimeout(function () {
-          if (self._statusTimer === timer || self._statusTimer === null) el.textContent = "";
+          if (self._meldungNr === nr) el.textContent = "";
         }, 250);
         if (self._statusTimer === timer) self._statusTimer = null;
-      }, 4500);
+      }, dauer || 4500);
+    },
+    _meldungWeg: function () {
+      if (this._statusTimer) global.clearTimeout(this._statusTimer);
+      this._statusTimer = null;
+      this._statusBleibt = false;
+      this._meldungNr = (this._meldungNr || 0) + 1;
+      if (!this._statusEl) return;
+      this._statusEl.classList.remove("is-sichtbar");
+      this._statusEl.textContent = "";
     },
 
     _readFiles: function (e) {
@@ -2118,7 +2430,13 @@
     destroy: function () {
       // Ereignisse lösen
       this.container.removeEventListener("mouseup", this._onMouseUp);
+      this.container.removeEventListener("mousedown", this._onMouseDown);
+      this.container.removeEventListener("touchstart", this._onTouchStart);
       this.container.removeEventListener("touchend", this._onTouchEnd);
+      document.removeEventListener("mouseup", this._onDocMouseUp);
+      document.removeEventListener("keyup", this._onKeyUp);
+      document.removeEventListener("selectionchange", this._onSelChange);
+      if (this._selTimer) { global.clearTimeout(this._selTimer); this._selTimer = null; }
       this.container.removeEventListener("click", this._onContainerClick);
       this.container.removeEventListener("keydown", this._onContainerKey);
       if (this._onDocClick) document.removeEventListener("click", this._onDocClick);
@@ -2141,6 +2459,7 @@
 
       // Markierungen entfernen, Ausgangs-DOM wiederherstellen
       this._unwrapMarks();
+      this._vorlaeufigWeg();
       this.container.classList.remove("kommentare-scope", "kommentare-doc",
         "kommentare-dark", "kommentare-light", "kommentare-picking");
       // Container wieder freigeben, damit init() erneut greifen kann

@@ -4,7 +4,7 @@ Tags: annotation, kommentare, markierung, feedback, review
 Requires at least: 5.0
 Tested up to: 6.8
 Requires PHP: 7.0
-Stable tag: 1.19.0
+Stable tag: 1.20.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -174,6 +174,34 @@ Browser — der Knopf „Per E-Mail senden" öffnet einen lokalen Entwurf, es wi
 serverseitig verschickt.
 
 == Changelog ==
+
+= 1.20.0 =
+Drittes Paket aus der Prüfung: Tastatur und Telefon.
+
+* Neu: Löschen lässt sich zurücknehmen. An der Stelle der Notiz steht zehn
+  Sekunden lang „Kommentar gelöscht — rückgängig", der Fokus liegt auf dem
+  Knopf (vorher fiel er auf den Seitenanfang).
+* Neu: Ohne Maus bedienbar. Text mit Umschalt + Pfeiltasten markieren
+  (Caret-Browsing, F7) und Umschalt loslassen. Im Element- und Punkt-Modus
+  steuern ↓/↑ die Elemente an, Enter wählt, Esc beendet und setzt den Fokus
+  zurück. Ein Hinweis sagt, wie es geht.
+* Telefon: Das Kommentarfeld öffnet nicht mehr beim ersten Loslassen mit einem
+  einzigen Wort. Die Auswahl lässt sich ziehen, bis sie passt; dann
+  „Kommentieren" unter der Auswahl antippen.
+* Beim Schreiben bleibt die Stelle markiert (gestrichelt), und das Feld zitiert
+  sie — auch für Vorlesehilfen. Bei Element und Punkt bleibt der Umriss stehen.
+* Fix: Wer beim Markieren über den Rand des Bereichs hinauszog, bekam kein
+  Kommentarfeld. Die Auswahl wird jetzt auf den Bereich zugeschnitten.
+* Fix: War ein Element gewählt und markierte man dann doch Text, speicherte
+  „Speichern" einen Element-Kommentar.
+* Fix: Das Menü ragte auf einem Telefon quer und bei 200 % Zoom oben aus dem
+  Bild. Jetzt passt es hinein und scrollt.
+* Barrierefreiheit: Die Modus-Knöpfe werden mit ihrem sichtbaren Namen
+  vorgelesen (WCAG 2.5.3); „bearbeiten" und „löschen" nennen den Kommentar,
+  zu dem sie gehören. Tippziele auf Touch-Geräten mindestens 44 px.
+* Texte: neu sind rueckgaengig, meldungWiederhergestellt,
+  auswahlKommentieren, hinweisElement und hinweisPunkt; elementAria und
+  punktAria entfallen.
 
 = 1.19.0 =
 Zweites Paket aus der Prüfung von Code und Bedienung.
