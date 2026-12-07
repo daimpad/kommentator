@@ -25,8 +25,9 @@ Kein Server, kein Build nötig.
 1. Repository herunterladen (grüner „Code“-Button → *Download ZIP*, oder
    `git clone`).
 2. `demo.html` im Browser öffnen (Doppelklick).
-3. Namen eingeben → **Übernehmen**. (Oben rechts im Modal steht der
-   ☾/☀-Umschalter, falls dir hell oder dunkel lieber ist.)
+3. **Demo starten** (oder gleich einen Satz im Beispieltext markieren) →
+   Namen eingeben → **Übernehmen**. Hell oder dunkel lässt sich vorher oben
+   rechts umschalten.
 4. Im Text mit der Maus eine Stelle markieren → Kommentar eintippen →
    **Speichern**.
 
@@ -113,7 +114,7 @@ Alle Optionen: [Technische Dokumentation](TECHNISCHE_DOKUMENTATION.md).
 | **Als PDF / drucken** | öffnet den Druckdialog → „Als PDF speichern“ (Bedienelemente werden ausgeblendet) |
 | **Per E-Mail senden** | lädt die Datei herunter und öffnet einen E-Mail-Entwurf (falls konfiguriert) |
 | **Hilfe** | „?“ im Menü zeigt die Kurzanleitung |
-| **Hell/Dunkel** | ☾/☀ im Menü — und schon vorher im Namens-Modal oben rechts |
+| **Hell/Dunkel** | ☾/☀ im Menü — auf der Demo-Seite auch oben rechts im Seitenkopf und im Namens-Modal |
 
 Kommentare bleiben im Browser der Sitzung — bis du sie exportierst.
 

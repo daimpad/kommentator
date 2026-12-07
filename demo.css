@@ -13,6 +13,17 @@
    Rhythmus: Abstände und Schriftgrößen kommen aus den Leitern des CI
    (--nz-space-*, --nz-text-*). Keine frei erfundenen Zwischenwerte — das ist
    der Punkt einer Leiter.
+
+   Hausregeln (nozilla-ci/HAUSREGELN.md), die diese Seite prägen:
+     1  Fließtext steht auf Weiß (.nz-sheet), nie direkt auf dem Papierton.
+     6  Vollflächige Bänder sind weiß; Schwarz genau einmal (Datenschutz).
+    10  Keine Trennlinien unter Überschriften oder dem Aufmacher.
+    11  Kein Rahmen, wenn sich die Fläche ohnehin abhebt (Karten).
+    16  Genau zwei Linien: durchgezogen 2px oder gestrichelt 2px, in Tinte.
+        Blasse graue Linien gibt es nicht.
+    17  Knöpfe: laut grün, normal weiß, leise weiß mit gestrichelter Linie.
+    23  Genau ein Aufklapper — weiß, Linie, Frage in Zilla Slab, Plus.
+    29  Beim Zeigen reagiert nur, was ein Ziel ist.
    ========================================================================== */
 
 /* ---- Schriften: mitgeliefert, kein fremder Font-Dienst -------------------
@@ -36,7 +47,6 @@
   --nz-surface:#FFFFFF;
   --nz-ink:#000000;
   --nz-ink-70:rgba(0,0,0,.66);
-  --nz-hair:rgba(0,0,0,.16);
   --nz-signal:#00FF9C;
   --nz-signal-strong:#00E88D;
   --nz-signal-soft:#B7FFE0;
@@ -53,7 +63,7 @@
   --nz-text-4xl:clamp(56px,10vw,140px);
 
   /* Striche */
-  --nz-hair-w:1.5px;  --nz-rule-w:2px;  --nz-strong-w:3px;
+  --nz-rule-w:2px;  --nz-strong-w:3px;
 
   /* Bewegung */
   --nz-dur:160ms; --nz-dur-fast:90ms; --nz-ease:cubic-bezier(.2,0,0,1);
@@ -66,38 +76,61 @@
   :root:not([data-theme="light"]){
     --nz-paper:#0C0C0A; --nz-surface:#17160F;
     --nz-ink:#FFFEE5; --nz-ink-70:rgba(255,254,229,.64);
-    --nz-hair:rgba(255,254,229,.18); --nz-schatten:#FFFEE5;
+    --nz-schatten:#FFFEE5;
   }
 }
 :root[data-theme="dark"]{
   --nz-paper:#0C0C0A; --nz-surface:#17160F;
   --nz-ink:#FFFEE5; --nz-ink-70:rgba(255,254,229,.64);
-  --nz-hair:rgba(255,254,229,.18); --nz-schatten:#FFFEE5;
+  --nz-schatten:#FFFEE5;
 }
 
 *{box-sizing:border-box}
 html,body{margin:0}
+html{scroll-padding-top:var(--nz-space-5)}
 body{
+  /* Das schwarze Band läuft bis an den Bildschirmrand (100vw); ohne clip
+     brächte die Breite der Bildlaufleiste eine waagerechte Leiste mit. */
+  overflow-x:clip;
   background:var(--nz-paper);color:var(--nz-ink);
   font-family:var(--nz-body);font-size:var(--nz-text-base);line-height:1.55;
   -webkit-font-smoothing:antialiased;
 }
 
-/* Seitenmaß und -rhythmus wie im CI-Dokument: 64 oben, 56 seitlich, 120 unten */
-.wrap{max-width:1400px;margin:0 auto;padding:var(--nz-space-8) 56px var(--nz-space-10)}
+/* Seitenmaß wie im CI-Dokument: 64 oben, 128 unten. Der seitliche Rand wächst
+   mit (16 auf dem Telefon bis 56) — mit festen 56 blieben bei 375 px Breite
+   nur 263 px für eine Überschrift in 56 px Zilla Slab. */
+.wrap{
+  --nz-rand:clamp(16px,5vw,56px);
+  max-width:1400px;margin:0 auto;padding:var(--nz-space-8) var(--nz-rand) var(--nz-space-10);
+}
+
+/* Sprungmarke für die Tastatur: unsichtbar, bis sie den Fokus hat */
+.nz-skip{
+  position:absolute;left:var(--nz-space-4);top:-200px;z-index:4000;
+  font-family:var(--nz-mono);font-weight:700;font-size:var(--nz-text-sm);
+  letter-spacing:.06em;text-transform:uppercase;text-decoration:none;
+  padding:var(--nz-space-3) var(--nz-space-4);
+  background:var(--nz-surface);color:var(--nz-ink);
+  border:var(--nz-rule-w) solid var(--nz-ink);box-shadow:4px 4px 0 0 var(--nz-schatten);
+}
+.nz-skip:focus{top:var(--nz-space-4);outline:var(--nz-strong-w) solid var(--nz-ink);outline-offset:3px}
 
 /* ---- Marken-Kopfzeile zwischen zwei harten Linien ---------------------- */
 .nz-meta{
   display:flex;flex-wrap:wrap;gap:var(--nz-space-2) var(--nz-space-6);
-  align-items:baseline;
+  align-items:center;
   border-top:var(--nz-rule-w) solid var(--nz-ink);
   border-bottom:var(--nz-rule-w) solid var(--nz-ink);
   padding:14px 0;
   font-family:var(--nz-mono);font-weight:700;font-size:var(--nz-text-xs);
   letter-spacing:.12em;text-transform:uppercase;
 }
-.nz-meta .rechts{margin-left:auto}
-.nz-meta a{color:inherit}
+.nz-meta nav{display:flex;flex-wrap:wrap;gap:var(--nz-space-2) var(--nz-space-5)}
+.nz-meta a{color:inherit;text-underline-offset:4px}
+.nz-meta nav a{text-decoration:none}
+.nz-meta nav a:hover{text-decoration:underline}
+.nz-meta .rechts{margin-left:auto;display:flex;align-items:center;gap:var(--nz-space-4)}
 
 /* ---- Aufmacher: 48 über, 96 unter -------------------------------------- */
 .nz-cover{margin:var(--nz-space-7) 0 var(--nz-space-9)}
@@ -108,24 +141,27 @@ body{
 }
 .nz-cover h1{
   font-family:var(--nz-display);font-weight:700;
-  font-size:var(--nz-text-4xl);line-height:.92;letter-spacing:-.025em;
-  margin:0 0 var(--nz-space-5);text-wrap:balance;
+  /* Untergrenze 40 px: „Rückmeldungen“ passt so auch auf 320 px Breite */
+  font-size:clamp(40px,10.5vw,140px);line-height:.92;letter-spacing:-.025em;
+  margin:0 0 var(--nz-space-5);text-wrap:balance;overflow-wrap:break-word;
 }
 .nz-lead{
   font-family:var(--nz-display);font-weight:700;
-  font-size:var(--nz-text-xl);line-height:1.2;letter-spacing:-.01em;
-  max-width:24ch;margin:0;text-wrap:balance;
+  /* Auf dem Telefon kleiner, sonst rutschen die Knöpfe unter die Falz */
+  font-size:clamp(var(--nz-text-lg),4.5vw,var(--nz-text-xl));line-height:1.2;letter-spacing:-.01em;
+  max-width:30ch;margin:0;text-wrap:balance;
 }
+.nz-cta{display:flex;flex-wrap:wrap;gap:var(--nz-space-4);margin-top:var(--nz-space-6)}
 .nz-lead mark{background:var(--nz-signal);color:#000;padding:0 .15em}
 
-/* ---- Abschnitt: 96 Abstand, 2px-Linie, 36 unter dem Kopf --------------- */
-.nz-sec{
-  margin-top:var(--nz-space-9);
-  padding-top:var(--nz-space-6);
-  border-top:var(--nz-rule-w) solid var(--nz-ink);
-}
+/* ---- Abschnitt: 96 Abstand, 32 unter dem Kopf ---------------------------
+   Keine Linie davor: Unter dem Aufmacher steht keine Trennlinie (Regel 10),
+   und die Abschnitte trennt der Abstand, nicht ein Strich. */
+.nz-sec{margin-top:var(--nz-space-9)}
 .nz-sec-head{
-  display:grid;grid-template-columns:120px 1fr auto;gap:var(--nz-space-6);
+  /* Die Nummer-Spalte wächst mit ihrem Label („02 — Funktionen“ brach in
+     festen 120 px um) */
+  display:grid;grid-template-columns:minmax(120px,max-content) 1fr auto;gap:var(--nz-space-6);
   align-items:flex-start;margin-bottom:var(--nz-space-6);
 }
 .nz-sec-num{
@@ -152,38 +188,145 @@ body{
   font-family:var(--nz-mono);font-weight:700;font-size:11px;
   letter-spacing:.12em;text-transform:uppercase;line-height:1.9;
 }
-.nz-fuss a{color:inherit}
+.nz-fuss a{color:inherit;text-underline-offset:4px}
+.nz-fuss nav{display:flex;flex-wrap:wrap;gap:var(--nz-space-2) var(--nz-space-5)}
 .nz-logo{width:180px;height:auto;display:block;color:var(--nz-ink)}
 
 /* Überschriften im kommentierbaren Bereich in der Hausschrift */
 #content h1,#content h2,#content h3{
   font-family:var(--nz-display);font-weight:700;letter-spacing:-.02em;
 }
-#content h1{font-size:var(--nz-text-xl);line-height:1.05;margin:0 0 var(--nz-space-5)}
+#content h1,#content h3{font-size:var(--nz-text-xl);line-height:1.05;margin:0 0 var(--nz-space-5)}
 /* Nach dem Namens-Modal bekommt der Text den Fokus (tabindex=-1), damit
    Vorlesehilfen dort beginnen. Ein Rahmen um den ganzen Block hilft dabei
    niemandem — Bedienelemente behalten ihren Ring. */
 #content:focus{outline:none}
-#content p{margin:0 0 var(--nz-space-4)}
+#content p{margin:0 0 var(--nz-space-4);max-width:68ch}
+#content p:last-child{margin-bottom:0}
 #content code{
-  font-family:var(--nz-mono);font-size:.88em;
-  background:var(--nz-surface);color:var(--nz-ink);
-  border:var(--nz-hair-w) solid var(--nz-hair);padding:.08em .3em;
+  font-family:var(--nz-mono);font-size:.88em;color:var(--nz-ink);
 }
+
+/* ============================================================================
+   Bausteine der Landingpage
+   ========================================================================== */
+
+/* Weiße Fläche für Fließtext (Regel 1). Kein Rahmen — sie hebt sich vom
+   Papier ohnehin ab (Regel 11). */
+.nz-sheet{background:var(--nz-surface);color:var(--nz-ink);
+  padding:clamp(20px,4vw,var(--nz-space-7))}
+
+/* Startleiste der Demo: gestrichelt abgesetzt — eine angedeutete Grenze */
+.nz-demo-start{
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;
+  gap:var(--nz-space-4);
+  padding-bottom:var(--nz-space-5);margin-bottom:var(--nz-space-6);
+  border-bottom:var(--nz-rule-w) dashed var(--nz-ink);
+}
+.nz-demo-start p{margin:0}
+.nz-demo-start[hidden]{display:none}
+
+/* Labels: Space Mono, Versalien */
+.nz-label{
+  font-family:var(--nz-mono);font-weight:700;font-size:var(--nz-text-xs);
+  letter-spacing:.12em;text-transform:uppercase;color:var(--nz-ink-70);margin:0;
+}
+
+/* Funktionen: Karten ohne Rahmen und ohne Schatten beim Zeigen — sie sind
+   kein Ziel (Regel 29) */
+.nz-karten{
+  list-style:none;margin:0;padding:0;display:grid;gap:var(--nz-space-4);
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));
+}
+.nz-karte{background:var(--nz-surface);color:var(--nz-ink);padding:var(--nz-space-5)}
+.nz-karte h3,.nz-weg h3{
+  font-family:var(--nz-display);font-weight:700;font-size:var(--nz-text-lg);
+  line-height:1.15;letter-spacing:-.01em;margin:var(--nz-space-2) 0 var(--nz-space-3);
+}
+.nz-karte p:last-child,.nz-weg p{margin:0}
+
+/* Einbinden: drei Wege nebeneinander */
+.nz-wege{
+  display:grid;gap:var(--nz-space-4);align-items:stretch;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));
+}
+.nz-weg{display:flex;flex-direction:column;gap:var(--nz-space-3)}
+/* Knöpfe der drei Wege auf einer Höhe, unten in der Fläche */
+.nz-weg .nz-btn{align-self:flex-start;margin-top:auto}
+.nz-weg > p + .nz-btn,.nz-weg > .nz-code + .nz-btn{margin-top:auto}
+.nz-weg > :nth-last-child(2){margin-bottom:var(--nz-space-3)}
+.nz-code{
+  margin:var(--nz-space-2) 0 0;padding:var(--nz-space-4);
+  font-family:var(--nz-mono);font-size:var(--nz-text-sm);line-height:1.55;
+  white-space:pre;overflow-x:auto;
+  background:var(--nz-surface);color:var(--nz-ink);
+  border:var(--nz-rule-w) dashed var(--nz-ink);
+}
+
+/* Das eine schwarze Band der Seite (Regel 6). Es läuft bis an beide
+   Bildschirmränder; der Inhalt steht in derselben Spalte wie der Rest. */
+.nz-band{
+  margin:var(--nz-space-9) calc(50% - 50vw) 0;
+  padding:var(--nz-space-9) 0;
+  background:var(--nz-ink);color:var(--nz-paper);
+}
+.nz-band-innen{max-width:1400px;margin:0 auto;padding:0 clamp(16px,5vw,56px)}
+.nz-band .nz-sec-num{margin:0}
+.nz-band h2{
+  font-family:var(--nz-display);font-weight:700;font-size:var(--nz-text-2xl);
+  line-height:1.02;letter-spacing:-.02em;max-width:20ch;text-wrap:balance;
+  margin:var(--nz-space-4) 0 var(--nz-space-7);
+}
+.nz-fakten{
+  list-style:none;margin:0;padding:0;display:grid;gap:var(--nz-space-6);
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));
+}
+.nz-fakten li{padding-top:var(--nz-space-4);border-top:var(--nz-rule-w) solid currentColor}
+.nz-fakten strong{
+  display:block;font-family:var(--nz-display);font-size:var(--nz-text-lg);
+  line-height:1.2;margin-bottom:var(--nz-space-2);
+}
+
+/* Fragen: der eine Aufklapper des CI (Regel 23) — weiße Fläche, Linie,
+   Frage in Zilla Slab, rechts ein Plus, das sich beim Öffnen zum Kreuz
+   dreht. Das Plus in Tinte statt Grün: Es ist der einzige Hinweis, dass
+   sich hier etwas öffnet, und Grün läge auf Weiß bei 1,4:1. */
+.nz-fragen{border:var(--nz-rule-w) solid var(--nz-ink);background:var(--nz-surface);color:var(--nz-ink)}
+.nz-frage + .nz-frage{border-top:var(--nz-rule-w) solid var(--nz-ink)}
+.nz-frage > summary{
+  list-style:none;cursor:pointer;display:flex;align-items:center;
+  justify-content:space-between;gap:var(--nz-space-4);padding:16px 20px;
+  font-family:var(--nz-display);font-weight:700;font-size:18px;letter-spacing:-.01em;
+}
+.nz-frage > summary::-webkit-details-marker{display:none}
+.nz-frage > summary:hover{background:var(--nz-paper)}
+.nz-frage > summary:focus-visible{outline:var(--nz-strong-w) solid var(--nz-ink);outline-offset:-3px}
+.nz-frage-zeichen{position:relative;flex:none;width:16px;height:16px;
+  transition:transform var(--nz-dur) var(--nz-ease)}
+.nz-frage-zeichen::before,.nz-frage-zeichen::after{content:"";position:absolute;background:var(--nz-ink)}
+.nz-frage-zeichen::before{left:0;top:7px;width:16px;height:3px}
+.nz-frage-zeichen::after{left:7px;top:0;width:3px;height:16px}
+.nz-frage[open] .nz-frage-zeichen{transform:rotate(45deg)}
+.nz-frage-antwort{padding:0 20px 18px}
+.nz-frage-antwort p{margin:0;max-width:68ch;color:var(--nz-ink-70)}
 
 /* ============================================================================
    Namens-Modal
    ========================================================================== */
+/* margin:auto am Kasten statt align-items:center am Rahmen: Wird es eng
+   (Telefon quer, 200 % Zoom), lässt sich so nach oben scrollen. Mit
+   center ragte der Kasten oben aus dem Bild und war nicht erreichbar. */
 .gate{
-  position:fixed;inset:0;z-index:3000;display:flex;align-items:center;
-  justify-content:center;padding:var(--nz-space-5);background:rgba(0,0,0,.55);
+  position:fixed;inset:0;z-index:3000;display:flex;overflow-y:auto;
+  padding:var(--nz-space-5);background:rgba(0,0,0,.55);
 }
+.gate[hidden]{display:none}
 /* Tinte, Linien und Schatten kommen aus den Variablen, nicht als festes
    Schwarz: Im Dunkelmodus ist die Fläche fast schwarz — schwarze Schrift
    darauf wäre unlesbar (gemessen 1,16:1). Nur was auf dem Signal-Grün liegt,
    bleibt fest schwarz, denn das Grün wechselt mit dem Modus nicht. */
 .gate-box{
-  width:min(32rem,100%);background:var(--nz-paper);color:var(--nz-ink);
+  margin:auto;width:min(32rem,100%);background:var(--nz-paper);color:var(--nz-ink);
   border:var(--nz-rule-w) solid var(--nz-ink);
   box-shadow:6px 6px 0 0 var(--nz-schatten);
   padding:var(--nz-space-6);
@@ -206,9 +349,8 @@ body{
 .gate-step{
   display:flex;align-items:center;gap:var(--nz-space-3);
   font-size:var(--nz-text-sm);line-height:1.5;
-  padding:var(--nz-space-3) 0;border-top:var(--nz-hair-w) solid var(--nz-hair);
+  padding:var(--nz-space-2) 0;
 }
-.gate-step:first-child{border-top:0}
 .gate-step svg{flex:0 0 auto;width:24px;height:24px;color:var(--nz-ink)}
 .gate-box label{
   display:block;font-family:var(--nz-mono);font-weight:700;font-size:11px;
@@ -226,7 +368,7 @@ body{
 
 /* Hell/Dunkel im Modal — kleiner sekundärer Knopf, Fläche hell statt grün:
    im CI trägt nur die Hauptaktion („Übernehmen") das Signal-Grün. */
-.gate-theme{
+.gate-theme,.nz-umschalter{
   flex:0 0 auto;width:36px;height:36px;padding:0;
   font-family:var(--nz-mono);font-size:var(--nz-text-base);line-height:1;
   background:var(--nz-surface);color:var(--nz-ink);
@@ -235,9 +377,9 @@ body{
   transition:transform var(--nz-dur-fast) var(--nz-ease),
              box-shadow var(--nz-dur-fast) var(--nz-ease);
 }
-.gate-theme:hover{transform:translate(-2px,-2px);box-shadow:5px 5px 0 0 var(--nz-schatten)}
-.gate-theme:active{transform:translate(3px,3px);box-shadow:0 0 0 0 var(--nz-schatten)}
-.gate-theme:focus-visible{
+.gate-theme:hover,.nz-umschalter:hover{transform:translate(-2px,-2px);box-shadow:5px 5px 0 0 var(--nz-schatten)}
+.gate-theme:active,.nz-umschalter:active{transform:translate(3px,3px);box-shadow:0 0 0 0 var(--nz-schatten)}
+.gate-theme:focus-visible,.nz-umschalter:focus-visible{
   outline:var(--nz-strong-w) solid var(--nz-ink);outline-offset:3px;
 }
 
@@ -249,6 +391,7 @@ body{
    Unterschied primär/sekundär.
    ========================================================================== */
 #gate-go,
+.nz-btn,
 .kommentare-btn,
 .kommentare-fab{
   font-family:var(--nz-mono);font-weight:700;font-size:var(--nz-text-sm);
@@ -264,17 +407,20 @@ body{
              color var(--nz-dur) var(--nz-ease);
 }
 #gate-go:hover,
+.nz-btn:hover,
 .kommentare-btn:hover,
 .kommentare-fab:hover{
   background:var(--nz-surface);color:var(--nz-ink);border-color:var(--nz-ink);
   transform:translate(-2px,-2px);box-shadow:6px 6px 0 0 var(--nz-schatten);
 }
 #gate-go:active,
+.nz-btn:active,
 .kommentare-btn:active,
 .kommentare-fab:active{
   transform:translate(4px,4px);box-shadow:0 0 0 0 var(--nz-schatten);
 }
 #gate-go:focus-visible,
+.nz-btn:focus-visible,
 .kommentare-btn:focus-visible,
 .kommentare-fab:focus-visible{
   outline:var(--nz-strong-w) solid var(--nz-ink);outline-offset:3px;
@@ -293,18 +439,26 @@ body{
 
 /* Primär: Signal-Grün auf Tinte — im CI die einzige eingefärbte Fläche */
 #gate-go,
+.nz-btn--primary,
 .kommentare-btn-primary,
 .kommentare-fab,
 .kommentare-mode-toggle.is-active{
   background:var(--nz-signal);color:#000;border-color:#000;
 }
 #gate-go:hover,
+.nz-btn--primary:hover,
 .kommentare-btn-primary:hover,
 .kommentare-fab:hover,
 .kommentare-mode-toggle.is-active:hover{background:var(--nz-signal);color:#000}
 
 /* Größen: die kleinen Knöpfe an einer Notiz sind .nz-btn--sm */
 #gate-go{width:100%;padding:var(--nz-space-4) var(--nz-space-5)}
+/* Seitenknöpfe sind oft Verweise: als Block setzen, ohne Unterstreichung */
+.nz-btn{display:inline-flex;align-items:center;justify-content:center;
+  padding:14px 22px;text-decoration:none}
+.nz-btn--lg{padding:18px 30px;font-size:var(--nz-text-base)}
+/* Die leise Stufe: weiß mit gestrichelter Linie (Regel 17) — nie durchsichtig */
+.nz-btn--leise,.nz-btn--leise:hover{border-style:dashed}
 .kommentare-btn{padding:var(--nz-space-3) 18px}
 .kommentare-btn.kommentare-icon{padding:var(--nz-space-3);min-width:auto}
 .kommentare-fab{width:56px;height:56px;padding:0;font-size:var(--nz-text-lg)}
@@ -314,9 +468,11 @@ body{
 .kommentare-note-actions .kommentare-btn:hover{box-shadow:5px 5px 0 0 var(--nz-schatten)}
 
 @media(prefers-reduced-motion:reduce){
-  #gate-go,.kommentare-btn,.kommentare-fab{transition:none}
-  #gate-go:hover,.kommentare-btn:hover,.kommentare-fab:hover,
-  #gate-go:active,.kommentare-btn:active,.kommentare-fab:active{transform:none}
+  #gate-go,.nz-btn,.kommentare-btn,.kommentare-fab,.gate-theme,.nz-umschalter{transition:none}
+  #gate-go:hover,.nz-btn:hover,.kommentare-btn:hover,.kommentare-fab:hover,
+  #gate-go:active,.nz-btn:active,.kommentare-btn:active,.kommentare-fab:active,
+  .gate-theme:hover,.gate-theme:active,.nz-umschalter:hover,.nz-umschalter:active{transform:none}
+  .nz-frage-zeichen{transition:none}
 }
 
 /* ============================================================================
@@ -328,7 +484,8 @@ body{
   --k-surface:var(--nz-surface);
   --k-ink:var(--nz-ink);
   --k-soft:var(--nz-ink-70);
-  --k-line:var(--nz-hair);
+  /* Regel 16: keine blassen Linien — Trennungen in Tinte, 2px (siehe unten) */
+  --k-line:var(--nz-ink);
   --k-line-strong:var(--nz-ink);
 
   --k-accent:var(--nz-signal);
@@ -371,7 +528,7 @@ body{
 @media(prefers-color-scheme:dark){
   .kommentare-scope:not(.kommentare-light){
     --k-paper:var(--nz-paper); --k-surface:var(--nz-surface); --k-ink:var(--nz-ink);
-    --k-soft:var(--nz-ink-70); --k-line:var(--nz-hair); --k-line-strong:var(--nz-ink);
+    --k-soft:var(--nz-ink-70); --k-line:var(--nz-ink); --k-line-strong:var(--nz-ink);
     --k-accent:var(--nz-signal); --k-accent-ink:#000;
     --k-accent-soft:var(--nz-signal-soft);
     /* Der Marker ist im CI IMMER Signal-Grün — nicht das Oliv, das das
@@ -384,7 +541,7 @@ body{
 }
 .kommentare-scope.kommentare-dark{
   --k-paper:var(--nz-paper); --k-surface:var(--nz-surface); --k-ink:var(--nz-ink);
-  --k-soft:var(--nz-ink-70); --k-line:var(--nz-hair); --k-line-strong:var(--nz-ink);
+  --k-soft:var(--nz-ink-70); --k-line:var(--nz-ink); --k-line-strong:var(--nz-ink);
   --k-accent:var(--nz-signal); --k-accent-ink:#000;
   --k-accent-soft:var(--nz-signal-soft);
   --k-mark:var(--nz-signal); --k-mark-active:var(--nz-signal-strong);
@@ -392,6 +549,20 @@ body{
   --k-shadow:3px 3px 0 0 var(--nz-schatten);
   --k-shadow-lg:6px 6px 0 0 var(--nz-schatten);
 }
+
+/* Das Werkzeug auf der weißen Demo-Fläche: Sein Layout färbt den Grund mit
+   --k-paper — hier wäre das ein gelber Kasten mitten im Weiß, Fließtext also
+   wieder auf dem Papierton (Regel 1). Steht nach den Dunkel-Blöcken oben,
+   damit es bei gleicher Spezifität gewinnt; --nz-surface kippt selbst. */
+.nz-demo .kommentare-scope{--k-paper:var(--nz-surface)}
+
+/* Radius immer 0 — auch dort, wo das Werkzeug feste Rundungen setzt */
+mark.kommentare-mark,.kommentare-el-mark,.kommentare-hover{border-radius:0}
+
+/* Die breite Kante links steht nur Hinweisfeldern zu (Regel 24) — eine
+   Notiz ist keins. Der Bezug zur Markierung entsteht über den Klick. */
+.kommentare-note::before{display:none}
+.kommentare-note{padding-left:var(--nz-space-4)}
 
 /* Marken im Werkzeug: Space Mono, VERSALIEN */
 .kommentare-downloads-head,.kommentare-margin-head,.kommentare-count{
@@ -425,12 +596,32 @@ body{
 /* Der letzten Notiz Luft nach unten geben, damit sie am Knopf vorbeiscrollt */
 .kommentare-margin{padding-bottom:var(--nz-space-8)}
 
+/* Die Knöpfe der Demo wandern beim Zeigen 2 px nach links (CI-Hover) und
+   tragen einen 6-px-Fokusring — links braucht die Randspalte darum 2 px mehr
+   Luft als ab Werk, sonst schneidet ihr Scroll-Rand den Ring an. */
+@media(min-width:821px){.kommentare-margin{padding-left:.5rem}}
+
+/* Regel 16 im Werkzeug: Linien 2px in Tinte statt 1px blass. Unter der
+   Spaltenüberschrift keine Linie (Regel 10); die Abschnitte im Menü sind
+   nur angedeutet getrennt, also gestrichelt. */
+.kommentare-note,.kommentare-compose,.kommentare-panel,
+.kommentare-help-box,.kommentare-toolbar{border-width:var(--nz-rule-w)}
+.kommentare-margin-head{border-bottom:none}
+.kommentare-panel .kommentare-margin{border-top-width:var(--nz-rule-w);border-top-style:dashed}
+
 @media(max-width:820px){
-  .wrap{padding:var(--nz-space-5) var(--nz-space-5) var(--nz-space-9)}
-  .nz-meta{font-size:10px;gap:var(--nz-space-1) var(--nz-space-4)}
-  .nz-meta .rechts{margin-left:0}
+  .wrap{padding-top:var(--nz-space-5);padding-bottom:var(--nz-space-9)}
+  .nz-meta{gap:var(--nz-space-3) var(--nz-space-4)}
+  .nz-meta nav{order:3;width:100%}
   .nz-sec-head{grid-template-columns:1fr;gap:var(--nz-space-3)}
   .nz-sec-kicker{text-align:left;max-width:none}
   .nz-cover{margin:var(--nz-space-6) 0 var(--nz-space-7)}
   .nz-sec{margin-top:var(--nz-space-7)}
+  .nz-band{margin-top:var(--nz-space-7);padding:var(--nz-space-7) 0}
+  .nz-sec h2,.nz-band h2{font-size:var(--nz-text-xl)}
+  .nz-cta .nz-btn{flex:1 1 auto}
+}
+/* Silbentrennung nur, wo es eng ist (Regel 20) */
+@media(max-width:600px){
+  .nz-cover h1,.nz-sec h2,.nz-band h2{-webkit-hyphens:auto;hyphens:auto}
 }

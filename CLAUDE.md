@@ -14,7 +14,7 @@ zusammenführen — ohne Server, ohne Build, ohne externe Abhängigkeiten.
 |---|---|
 | `kommentare.js` | Kernwerkzeug. `Kommentare.init(options)` → Instanz. Eine IIFE, `Instanz`-Prototyp, W3C-Konvertierung. |
 | `kommentare.css` | Alle Stile, unter dem Präfix `kommentare-` gekapselt. Themebar über CSS-Variablen auf `.kommentare-scope`. |
-| `demo.html` / `demo.js` | Demo-Seite (Namens-Modal, Floating-Menü). `demo.js` ist **nur** Demo-Glue, nicht Teil des Werkzeugs. |
+| `demo.html` / `demo.js` | **Landingpage mit Demo** (Aufmacher, Demo, Funktionen, Einbinden, Datenschutz, Fragen). Das Werkzeug läuft nur auf `#content`. `demo.js` ist **nur** Demo-Glue, nicht Teil des Werkzeugs. |
 | `demo.css` | Erscheinungsbild der Demo-Seite im **nozilla-CI**. Färbt das Werkzeug ausschließlich über dessen CSS-Variablen um — `kommentare.css` bleibt neutral. |
 | `nozilla/` | Aus [nozilla-ci](https://github.com/daimpad/nozilla-ci) übernommen: Logo und zwei Schriftschnitte (OFL). Nur für die Demo-Seite. |
 | `index.html` | Wurzel-Weiterleitung auf `demo.html` für GitHub Pages. |
@@ -73,9 +73,15 @@ npm run test-plugin  # nur die Plugin-Logik
 npm run test-deploy  # nur die Auslieferung (deploy.php)
 ```
 
-Der Test lädt `demo.html`. Die Demo zeigt beim Laden ein **Namens-Modal**; im
-Test bestätigt die Hilfsfunktion `load()` es (Autor „Gast“). `window.instanz`
-existiert erst **nach** dem Modal.
+Der Test lädt `demo.html`. Das **Namens-Modal** öffnet sich erst mit „Demo
+starten“ (`#demo-start`) oder wenn man vorher einen Satz markiert — eine
+Landingpage verlangt nicht vor jedem Inhalt einen Namen. Die Hilfsfunktion
+`load()` klickt „Demo starten“ und bestätigt das Modal (Autor „Gast“).
+`window.instanz` existiert erst **nach** dem Modal.
+
+Der Beispieltext in `#content` ist frei formulierbar, aber die Tests hängen an
+drei Dingen: dem Wort „Platzhaltertext“, der Wendung „Zeichenposition im
+Text“ und mindestens drei `<p>`.
 
 ## Deployment
 
