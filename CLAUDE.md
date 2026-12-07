@@ -18,7 +18,7 @@ zusammenführen — ohne Server, ohne Build, ohne externe Abhängigkeiten.
 | `demo.css` | Erscheinungsbild der Demo-Seite im **nozilla-CI**. Färbt das Werkzeug ausschließlich über dessen CSS-Variablen um — `kommentare.css` bleibt neutral. |
 | `nozilla/` | Aus [nozilla-ci](https://github.com/daimpad/nozilla-ci) übernommen: Logo und zwei Schriftschnitte (OFL). Nur für die Demo-Seite. |
 | `index.html` | Wurzel-Weiterleitung auf `demo.html` für GitHub Pages. |
-| `deploy.php` / `.htaccess` | Nur für einen **eigenen** Webserver: GitHub-Webhook zieht den Klon im Webroot nach; die `.htaccess` sperrt `.git/`. Auf Pages ohne Wirkung. |
+| `deploy.php` / `.htaccess` | Nur für einen **eigenen** Webserver: GitHub-Webhook zieht den Klon nach, der selbst das Webroot ist (liegt das Geheimwort im Webroot, lehnt `deploy.php` ab); die `.htaccess` sperrt `.git/`. Auf Pages ohne Wirkung. |
 | `wordpress/kommentare-tool/` | WordPress-Plugin; `assets/` sind **Kopien** von `kommentare.{js,css}`. `updater.php` holt Aktualisierungen aus den GitHub-Releases. |
 | `test/acceptance.mjs` | Headless-Playwright-Test, treibt `demo.html`. Testquelle fürs Werkzeug. |
 | `test/plugin-einstellungen.php` | Test der Plugin-Logik (Einstellungsseite, Filter-Vorrang, Update-Anbindung) gegen eine WordPress-Attrappe. Läuft mit, wenn PHP vorhanden ist. |
@@ -85,9 +85,10 @@ Text“ und mindestens drei `<p>`.
 
 ## Deployment
 
-GitHub Pages, Quelle **„Deploy from a branch“ → `main` / root**. Jeder Push auf
-`main` baut automatisch neu (`.nojekyll` liegt im Root). Nicht auf „GitHub
-Actions“ umstellen — für rein statische Dateien unnötig.
+GitHub Pages, Quelle **„GitHub Actions“** über `.github/workflows/static.yml`:
+Jeder Push auf `main` lädt das Repository unverändert hoch (kein Build;
+`.nojekyll` liegt im Root). Den Workflow nicht mit einem Build-Schritt
+anreichern — die Dateien werden so ausgeliefert, wie sie im Repo liegen.
 
 Daneben kann dasselbe `main` auf einem **eigenen Webserver** als Git-Klon im
 Webroot liegen: `deploy.php` nimmt den GitHub-Webhook entgegen, prüft die

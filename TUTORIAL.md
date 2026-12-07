@@ -193,7 +193,7 @@ dabei immer **Vorrang** vor der gespeicherten Einstellung:
 
 ```php
 // nur für eingeloggte Nutzer:innen
-add_filter('kommentare_should_load', fn($load) => $load && is_user_logged_in());
+add_filter('kommentare_should_load', function ($load) { return $load && is_user_logged_in(); });
 // Punkt-Kommentare abschalten
 add_filter('kommentare_points', '__return_false');
 // nur ansehen, keine neuen Kommentare
@@ -218,18 +218,21 @@ Die statischen Dateien lassen sich direkt als Website ausliefern.
 
 1. Repository nach GitHub pushen (Dateien im Root).
 2. Repo → **Settings → Pages**.
-3. **Build and deployment → Source:** „**Deploy from a branch**“.
-4. **Branch:** `main`, Ordner: `/ (root)` → **Save**.
-5. Nach ~1–2 Minuten ist die Seite unter
+3. **Build and deployment → Source:** „**GitHub Actions**“. Der passende
+   Workflow liegt bei: `.github/workflows/static.yml` lädt das Repository
+   unverändert hoch — gebaut wird nichts.
+4. Nach ~1–2 Minuten ist die Seite unter
    `https://<name>.github.io/<repo>/` erreichbar. `index.html` leitet auf
    `demo.html` weiter.
 
-Jeder weitere Push auf `main` baut die Seite automatisch neu. Falls du den alten
-Stand siehst: hart neu laden (Strg/Cmd + Shift + R) oder privates Fenster —
-GitHubs CDN cacht einige Minuten.
+Jeder weitere Push auf `main` stößt den Workflow an und veröffentlicht neu
+(Verlauf unter **Actions → „Deploy static content to Pages“**). Falls du den
+alten Stand siehst: hart neu laden (Strg/Cmd + Shift + R) oder privates
+Fenster — GitHubs CDN cacht einige Minuten.
 
-> „GitHub Actions“ als Quelle ist für dieses rein statische Projekt **nicht**
-> nötig; „Deploy from a branch“ ist der einfachere Weg.
+> Ebenso möglich ist „**Deploy from a branch**“ (`main`, `/ (root)`). Dann
+> `static.yml` entfernen — sonst läuft bei jedem Push ein zweiter
+> Veröffentlichungsweg, der scheitert.
 
 ### Auf einen eigenen Webserver ausliefern
 
@@ -238,15 +241,32 @@ Wer die Seite lieber unter eigener Adresse betreibt, legt das Repository als
 aktualisieren. Dafür liegen zwei Dateien bereit: `deploy.php` (der Auslöser)
 und `.htaccess` (die Absicherung).
 
+**Der Klon muss das Webroot selbst sein** (`DocumentRoot` zeigt auf den
+Klon), nicht ein Unterordner davon. Geheimwort und Protokoll liegen eine Ebene
+über dem Klon — bei einem Unterordner wäre das noch im Netz, die Datei unter
+`https://deine-domain/.kommentator-deploy-secret` abrufbar. `deploy.php` merkt
+das und lehnt dann mit `503` ab, statt ein öffentliches Geheimwort zu nutzen.
+Geht es nicht anders, das Geheimwort als Umgebungsvariable
+`KOMMENTATOR_DEPLOY_SECRET` setzen.
+
 **Zuerst das Wichtigste: `.git/` gehört nicht ins Web.** Ein Klon im Webroot
 macht sonst die vollständige Historie öffentlich lesbar — probier
 `https://deine-domain/.git/config`. Die mitgelieferte `.htaccess` sperrt das
-(Apache). Für **nginx** gibt es kein Gegenstück; dort in den Server-Block:
+(Apache) — aber nur, wenn Apache sie auch liest: Im `<Directory>`-Block des
+Webroots braucht es `AllowOverride All` (mindestens
+`AllowOverride FileInfo AuthConfig Indexes Options`). Viele Distributionen
+stehen ab Werk auf `AllowOverride None`; dann wird die Datei still ignoriert.
+Die Probe oben muss **404** liefern.
+
+Für **nginx** gibt es kein Gegenstück; dort in den Server-Block, und zwar
+**vor** den PHP-Block (`location ~ \.php$`) — nginx nimmt den ersten passenden
+regulären Ausdruck:
 
 ```nginx
-location ~ /\.git   { deny all; }
-location ~ /\.      { deny all; }
-location ~ ^/(test|scripts|wordpress|node_modules)/ { deny all; }
+location ^~ /.well-known/ { }      # Let's Encrypt muss hier durch
+location ~ /\.      { deny all; }  # .git, .github, .kommentator-* …
+location ~ ^/(test|scripts|wordpress|node_modules|dist)/ { deny all; }
+location = /kommentator-deploy.log { deny all; }
 ```
 
 **Einrichten — vier Schritte:**
@@ -289,7 +309,8 @@ mit `hash_equals` über den rohen Rumpf, und zwar **bevor** es den Inhalt
 falsche Signatur (401), anderer Zweig oder ein Tag-Push wie `wp-v1.17.0` (202,
 folgenlos), GET statt POST (405). Kommt ein Push, während noch ausgeliefert
 wird, geht er nicht verloren: Er wird direkt im Anschluss nachgeholt (202). Ein Protokoll landet als
-`kommentator-deploy.log` neben dem Geheimwort, also außerhalb des Webroots.
+`kommentator-deploy.log` neben dem Geheimwort, also außerhalb des Webroots —
+läge es im Webroot, schreibt `deploy.php` gar keins.
 
 > **Der Klon ist eine Auslieferung, kein Arbeitsplatz.** `reset --hard`
 > verwirft lokale Änderungen an versionierten Dateien — das ist die Absicht.
@@ -302,6 +323,7 @@ Deliveries*:
 |---|---|
 | `404` | `.htaccess` sperrt zu viel, oder PHP läuft für diesen Pfad nicht |
 | `401 Signatur ungueltig` | Geheimwort in GitHub und auf dem Server stimmen nicht überein |
+| `503 … laege im Webroot` | Der Klon liegt in einem Unterordner des Webroots; das Geheimwort wäre öffentlich. Klon zum Webroot machen oder `KOMMENTATOR_DEPLOY_SECRET` setzen |
 | `503 Nicht eingerichtet` | Geheimwort fehlt oder ist für den PHP-Benutzer nicht lesbar — liegt die Datei am richtigen Ort (eine Ebene über dem Klon), und gehört sie dem Benutzer, unter dem PHP läuft? (`chown`/`chgrp` statt nur `chmod 600`) |
 | `501 Der Server erlaubt keine Befehle` | `exec()` ist abgeschaltet (häufig bei Shared Hosting) — dann geht es nur über SSH oder einen Cron-Abgleich |
 | `500 Auslieferung fehlgeschlagen` | Details in `../kommentator-deploy.log` — meist Rechte oder Gits „dubious ownership" (deshalb setzt das Skript `safe.directory`) |
@@ -328,6 +350,26 @@ Require valid-user
 
 ```bash
 htpasswd -c /absoluter/pfad/zu/.htpasswd anna
+```
+
+`AuthUserFile` gehört **außerhalb** des Webroots. Und: Liegt der Kommentator
+als Git-Klon mit `deploy.php` auf dem Server, nicht die versionierte
+`.htaccess` des Klons ändern — `reset --hard` setzt sie bei der nächsten
+Auslieferung zurück. Stattdessen in die Server-Konfiguration
+(`<Directory>`-Block des vHosts). GitHub kann sich nicht anmelden; den
+Auslöser deshalb ausnehmen:
+
+```apache
+<Directory /pfad/zum/klon>
+  AuthType Basic
+  AuthName "Kommentierung"
+  AuthUserFile /absoluter/pfad/zu/.htpasswd
+  Require valid-user
+  # GitHub-Webhook: kann sich nicht anmelden, ist durch die Signatur geschützt
+  <Files "deploy.php">
+    Require all granted
+  </Files>
+</Directory>
 ```
 
 In WordPress übernehmen das Login/Rollen bzw. der Filter
@@ -459,8 +501,8 @@ Kommentare.init({
 <summary>Alternativ per <code>functions.php</code></summary>
 
 ```php
-add_filter('kommentare_webhook', fn() => 'https://script.google.com/macros/s/AKfycb…/exec');
-add_filter('kommentare_webhook_token', fn() => 'hier-dein-langes-zufaelliges-wort');
+add_filter('kommentare_webhook', function () { return 'https://script.google.com/macros/s/AKfycb…/exec'; });
+add_filter('kommentare_webhook_token', function () { return 'hier-dein-langes-zufaelliges-wort'; });
 ```
 
 Filter haben Vorrang vor den gespeicherten Einstellungen.
@@ -503,7 +545,7 @@ Aufbau der Nutzlast: [Technische Dokumentation](TECHNISCHE_DOKUMENTATION.md).
 | Symptom | Ursache / Lösung |
 |---|---|
 | Markierungen sitzen nach Reload falsch | Der Text hat sich geändert. Für exakte Verankerung Text stabil halten. |
-| Auf GitHub Pages erscheint der alte Stand | CDN-Cache: hart neu laden oder privates Fenster; sicherstellen, dass Pages-Quelle „Deploy from a branch / main“ ist. |
+| Auf GitHub Pages erscheint der alte Stand | CDN-Cache: hart neu laden oder privates Fenster; unter **Actions** prüfen, ob „Deploy static content to Pages“ durchgelaufen ist. |
 | Menü/Notizen fehlen | Stimmt der `container`-Selektor? Wird `kommentare.js` geladen (Konsole prüfen)? |
 | Positionen verschieben sich | Container umfasst zu viel (Sidebar/Widgets). Enger fassen. |
 | Nichts lässt sich markieren | `readOnly: true` gesetzt? Oder Auswahl außerhalb des Containers. |
