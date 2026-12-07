@@ -67,6 +67,19 @@
     einKommentar:       " Kommentar",
     mehrereKommentare:  " Kommentare",
     leseFehler:         "Datei konnte nicht gelesen werden: ",
+    // Kurze Rückmeldungen (sichtbar und für Vorlesehilfen über role=status).
+    // {n} wird durch eine Zahl ersetzt.
+    meldungGespeichert: "Kommentar gespeichert",
+    meldungGeaendert:   "Kommentar geändert",
+    meldungGeloescht:   "Kommentar gelöscht",
+    meldungGeladenEins: "1 neuer Kommentar geladen",
+    meldungGeladenMehr: "{n} neue Kommentare geladen",
+    meldungVorhanden:   "{n} schon vorhanden",
+    meldungNichtsNeu:   "Nichts Neues — alle Kommentare waren schon geladen",
+    meldungLeer:        "Keine Kommentare in der Datei gefunden",
+    meldungHeruntergeladen: "Datei heruntergeladen",
+    meldungEntwurf:     "Erst den offenen Kommentar speichern oder verwerfen",
+    meldungEscNochmal:  "Noch einmal Esc verwirft den Entwurf",
     markierungAria:     "Kommentar",        // Präfix für aria-label der Markierung
     notizSpringt:       "zur Markierung springen",
     von:                "von",
@@ -79,7 +92,7 @@
       ["Markieren", "Textstelle mit der Maus oder per Touch markieren, um sie zu kommentieren."],
       ["Verbinden", "Klick auf eine Markierung oder eine Notiz hebt beide gemeinsam hervor."],
       ["Bearbeiten", "Eigene Notizen lassen sich über „bearbeiten“ und „löschen“ ändern."],
-      ["Herunterladen", "„Meine Kommentare herunterladen“ speichert die eigenen Kommentare als JSON-Datei."],
+      ["Herunterladen", "„Kommentare (JSON)“ speichert die eigenen Kommentare als Datei."],
       ["Zusammenführen", "„Kommentare laden“ liest exportierte Dateien ein und führt sie zusammen (ohne Duplikate)."]
     ],
     hilfeSenden: ["Senden", "Neue Kommentare gehen automatisch an die zentrale Tabelle; „Alle senden“ schickt sie noch einmal komplett."],
@@ -141,6 +154,28 @@
     if (cls) e.className = cls;
     return e;
   }
+  /* Leerraum zwischen Blöcken gehört nicht markiert.
+     Eine Auswahl über zwei Absätze enthält den Zeilenumbruch dazwischen als
+     eigenen Textknoten — direkt in <div>, <ul> oder <tr>. Ein <mark> dort ist
+     ungültiges HTML, bekommt das Polster der Markierung und schiebt den
+     folgenden Inhalt sichtbar nach unten. */
+  var BLOCK = /^(ADDRESS|ARTICLE|ASIDE|BLOCKQUOTE|BODY|CAPTION|DD|DETAILS|DIALOG|DIV|DL|DT|FIELDSET|FIGCAPTION|FIGURE|FOOTER|FORM|H[1-6]|HEADER|HGROUP|HR|LI|MAIN|NAV|OL|P|PRE|SECTION|SUMMARY|TABLE|TBODY|TD|TFOOT|TH|THEAD|TR|UL)$/;
+  var KEIN_FLIESSTEXT = /^(UL|OL|DL|MENU|TABLE|TBODY|THEAD|TFOOT|TR|COLGROUP|SELECT|DATALIST|OPTGROUP)$/;
+  function leerraumZwischenBloecken(node) {
+    if (/\S/.test(node.nodeValue)) return false;
+    var p = node.parentNode;
+    if (p && KEIN_FLIESSTEXT.test(p.nodeName)) return true;
+    var block = function (n) { return !n || (n.nodeType === 1 && BLOCK.test(n.nodeName)); };
+    return block(node.previousSibling) && block(node.nextSibling);
+  }
+
+  /* Zitat für die Anzeige: Zeilenumbrüche und Einrückung aus dem Quelltext
+     zu einem Leerzeichen glätten. Gespeichert wird das Zitat unverändert —
+     die Verankerung braucht den exakten Wortlaut. */
+  function zitatAnzeige(q) {
+    return String(q == null ? "" : q).replace(/\s+/g, " ").trim();
+  }
+
   function newId() {
     idSeed += 1;
     return "a" + Date.now().toString(36) + idSeed.toString(36) +
@@ -166,8 +201,33 @@
   function sichereUrl() {
     if (!global.location) return "";
     var l = global.location;
-    if (l.origin && l.pathname) return l.origin + l.pathname;
+    // file:// liefert die Herkunft als Zeichenkette "null"
+    if (l.origin && l.origin !== "null" && l.pathname) return l.origin + l.pathname;
     return String(l.href || "").split("?")[0].split("#")[0];
+  }
+
+  /* Adresse für Exporte, Markdown und E-Mail.
+     Anders als beim Webhook (sichereUrl: nur Herkunft + Pfad) bleibt der
+     Abfrageteil erhalten — bei WordPress ohne sprechende Adressen ist
+     `?page_id=42` die einzige Angabe, zu welcher Seite die Datei gehört.
+     Entfernt werden nur Parameter, die nach Sitzung, Schlüssel oder
+     Berechtigung aussehen (in wp-admin z. B. `_wpnonce`), und der Anker.
+     Eine Export-Datei wandert per Mail weiter; was darin steht, ist weg. */
+  var HEIKLER_PARAMETER = /^(_wpnonce|_wp_http_referer|_ajax_nonce|nonce|token|access_token|refresh_token|id_token|auth|authorization|key|apikey|api_key|password|pass|pwd|secret|session|sessionid|sid|code|state|sig|signature|otp)$|nonce|token|secret|passw/i;
+  function exportUrl() {
+    if (!global.location) return "";
+    var l = global.location;
+    var basis = (l.origin && l.origin !== "null" && l.pathname) ? l.origin + l.pathname
+      : String(l.href || "").split("?")[0].split("#")[0];
+    var abfrage = String(l.search || "").replace(/^\?/, "");
+    if (!abfrage) return basis;
+    var behalten = abfrage.split("&").filter(function (teil) {
+      if (!teil) return false;
+      var name = teil.split("=")[0];
+      try { name = decodeURIComponent(name.replace(/\+/g, " ")); } catch (_) {}
+      return !HEIKLER_PARAMETER.test(name);
+    });
+    return behalten.length ? basis + "?" + behalten.join("&") : basis;
   }
 
   var sitzungsFallback = null;
@@ -577,9 +637,12 @@
         fab.setAttribute("aria-controls", panel.id);
         fab.setAttribute("data-kommentare-ui", "1");
         fab.textContent = "☰";
-        document.body.appendChild(panel);
+        // Knopf VOR dem Panel einhängen: Tab führt dann vom Knopf direkt ins
+        // geöffnete Menü. Umgekehrt landete man nach dem Öffnen auf <body>
+        // und erreichte das Menü nur rückwärts mit Umschalt+Tab.
         document.body.appendChild(fab);
-        this._insertedNodes.push(panel, fab);
+        document.body.appendChild(panel);
+        this._insertedNodes.push(fab, panel);
       }
       this._fabEl = fab;
       this._panelEl = panel;
@@ -589,6 +652,18 @@
       document.body.appendChild(compose);
       document.body.appendChild(fileIn);
       this._insertedNodes.push(compose, fileIn);
+
+      // Statuszeile: kurze Rückmeldung nach Speichern, Löschen, Laden.
+      // role=status liest Vorlesehilfen den Text vor, ohne den Fokus zu
+      // verschieben — vorher gab es nur Stille oder ein blockierendes alert().
+      var status = el("div", "kommentare-status kommentare-scope");
+      status.setAttribute("role", "status");
+      status.setAttribute("aria-live", "polite");
+      status.setAttribute("aria-atomic", "true");
+      status.setAttribute("data-kommentare-ui", "1");
+      document.body.appendChild(status);
+      this._insertedNodes.push(status);
+      this._statusEl = status;
       if (help) { document.body.appendChild(help); this._insertedNodes.push(help); }
 
       // Overlay-Ebene für Element-/Punkt-Markierungen + Hover (Seiten-Koordinaten)
@@ -612,6 +687,7 @@
       if (panel) this._scopeEls.push(panel);
       if (overlay) this._scopeEls.push(overlay);
       if (hover) this._scopeEls.push(hover);
+      this._scopeEls.push(this._statusEl);
       if (this._wrapper) this._scopeEls.push(this._wrapper);
       this._applyTheme(this._theme);
     },
@@ -645,11 +721,23 @@
       this._onCancel = function () { self._closeCompose(); };
       this._onComposeKey = function (e) {
         if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) self._saveComment();
-        if (e.key === "Escape") self._closeCompose();
+        if (e.key === "Escape") {
+          // Getippter Text verschwindet nicht durch einen einzelnen Tastendruck:
+          // das erste Esc warnt, erst ein zweites innerhalb von 3 s verwirft.
+          if (self._hatEntwurf() && Date.now() - (self._escBereit || 0) > 3000) {
+            self._escBereit = Date.now();
+            self._melde(self.texte.meldungEscNochmal);
+            e.preventDefault();
+            return;
+          }
+          self._closeCompose();
+        }
       };
+      this._onComposeInput = function () { self._saveBtnPruefen(); };
       this._saveBtn.addEventListener("click", this._onSave);
       this._cancelBtn.addEventListener("click", this._onCancel);
       this._composeText.addEventListener("keydown", this._onComposeKey);
+      this._composeText.addEventListener("input", this._onComposeInput);
 
       this._onImportClick = function () { self._fileIn.click(); };
       this._onExportClick = function () { self._downloadJSON(); };
@@ -708,7 +796,13 @@
           if (self._panelEl.contains(e.target) || self._fabEl.contains(e.target)) return;
           self._toggleMenu(false);
         };
-        this._onMenuKey = function (e) { if (e.key === "Escape") self._toggleMenu(false); };
+        this._onMenuKey = function (e) {
+          if (e.key !== "Escape") return;
+          self._toggleMenu(false);
+          // Der Fokus stand auf einem jetzt versteckten Menüknopf — zurück
+          // auf den Knopf, der das Menü geöffnet hat.
+          if (self._fabEl) { try { self._fabEl.focus(); } catch (_) {} }
+        };
         this._fabEl.addEventListener("click", this._onFabToggle);
         document.addEventListener("click", this._onDocClick);
         this._panelEl.addEventListener("keydown", this._onMenuKey);
@@ -892,6 +986,7 @@
       return null;
     },
     _selectElement: function (elm) {
+      if (this._entwurfSchuetzen()) { this._setMode(null); return; }
       this.pending = null;
       this._editing = null;
       this.pendingPoint = null;
@@ -909,6 +1004,7 @@
       var ry = r.height ? (clientY - r.top) / r.height : 0.5;
       rx = Math.min(1, Math.max(0, rx));
       ry = Math.min(1, Math.max(0, ry));
+      if (this._entwurfSchuetzen()) { this._setMode(null); return; }
       this.pending = null;
       this._editing = null;
       this.pendingEl = null;
@@ -1176,7 +1272,7 @@
       var anno = this.annos.get(id);
       var label = anno
         ? (this.texte.markierungAria + " " + this.texte.von + " " +
-           (anno.author || this.texte.platzhalterName) + ": „" + anno.quote + "“")
+           (anno.author || this.texte.platzhalterName) + ": „" + zitatAnzeige(anno.quote) + "“")
         : this.texte.markierungAria;
 
       // Optional vorberechnete Knotenliste (siehe _relayout) — spart bei
@@ -1187,12 +1283,14 @@
         var k = liste[i];
         if (k.start >= end) break;        // alles Weitere liegt dahinter
         if (k.end <= start) continue;     // liegt noch davor
+        if (leerraumZwischenBloecken(k.node)) continue;
         hits.push({ node: k.node, from: Math.max(start, k.start) - k.start,
                     to: Math.min(end, k.end) - k.start });
       }
       // rückwärts, damit Split-Operationen frühere Knoten nicht verschieben
       for (var j = hits.length - 1; j >= 0; j--) {
         var h = hits[j];
+        if (h.to <= h.from) continue;     // leere Markierung wäre ein leerer Tab-Halt
         var range = document.createRange();
         range.setStart(h.node, h.from);
         range.setEnd(h.node, h.to);
@@ -1332,6 +1430,7 @@
       // Trim-Korrektur der Offsets
       var lead = raw.length - raw.trimStart().length;
       start += lead; end = start + quote.length;
+      if (this._entwurfSchuetzen()) return;
       this._editing = null;
       this.pending = {
         start: start, end: end, quote: quote,
@@ -1357,7 +1456,29 @@
       var current = this._editing && this.annos.has(this._editing)
         ? this.annos.get(this._editing).body : "";
       this._composeText.value = current;
+      this._composeStart = current;
+      this._escBereit = 0;
+      this._saveBtnPruefen();
       this._composeText.focus();
+    },
+    // Ein Entwurf ist offen, wenn das Feld sichtbar ist und Text enthält, der
+    // vom Ausgangsstand abweicht (beim Bearbeiten: vom alten Kommentar).
+    _hatEntwurf: function () {
+      if (!this._composeEl || this._composeEl.classList.contains("kommentare-hidden")) return false;
+      var v = this._composeText.value;
+      return v.trim() !== "" && v !== this._composeStart;
+    },
+    // Vorher wischte eine neue Auswahl den getippten Text kommentarlos weg.
+    _entwurfSchuetzen: function () {
+      if (!this._hatEntwurf()) return false;
+      this._melde(this.texte.meldungEntwurf);
+      try { this._composeText.focus(); } catch (_) {}
+      return true;
+    },
+    // Leer speichern schloss das Feld bisher still — und beim Bearbeiten blieb
+    // dabei unbemerkt der alte Text stehen. Jetzt ist der Knopf gesperrt.
+    _saveBtnPruefen: function () {
+      if (this._saveBtn) this._saveBtn.disabled = !this._composeText.value.trim();
     },
     _closeCompose: function (fokusAuf) {
       // Der Fokus darf nicht im ausgeblendeten Popover zurückbleiben — sonst
@@ -1383,6 +1504,7 @@
 
     _saveComment: function () {
       var val = this._composeText.value.trim();
+      if (!val) { this._saveBtnPruefen(); return; }
 
       // Bearbeiten einer bestehenden Annotation
       if (this._editing) {
@@ -1390,6 +1512,7 @@
         if (!val || !a) { this._closeCompose(); return; }
         a.body = val;
         this._closeCompose(a.id);
+        this._melde(this.texte.meldungGeaendert);
         this._render();
         if (this.onUpdate) this.onUpdate(toW3C(a));
         this._webhookAuto(a, this.texte.aktionGeaendert);
@@ -1408,6 +1531,7 @@
         };
         this.annos.set(eid, eanno);
         this._closeCompose(eid);
+        this._melde(this.texte.meldungGespeichert);
         this._render();
         if (this.onCreate) this.onCreate(toW3C(eanno));
         this._webhookAuto(eanno);
@@ -1426,6 +1550,7 @@
         };
         this.annos.set(pid, panno);
         this._closeCompose(pid);
+        this._melde(this.texte.meldungGespeichert);
         this._render();
         if (this.onCreate) this.onCreate(toW3C(panno));
         this._webhookAuto(panno);
@@ -1445,6 +1570,7 @@
       this.annos.set(id, anno);
       this._wrapRange(p.start, p.end, id);
       this._closeCompose(id);
+      this._melde(this.texte.meldungGespeichert);
       this._render();
       if (this.onCreate) this.onCreate(toW3C(anno));
       this._webhookAuto(anno);
@@ -1453,6 +1579,7 @@
 
     _startEdit: function (id) {
       if (this.readOnly || !this.annos.has(id)) return;
+      if (this._editing !== id && this._entwurfSchuetzen()) return;
       this.pending = null;
       this.pendingEl = null;
       this.pendingPoint = null;
@@ -1494,7 +1621,7 @@
           note.classList.add("kommentare-note-point");
           quoteEl.textContent = "◆ " + T.punktLabel + (a.tag ? " · " + a.tag : "");
         } else {
-          quoteEl.textContent = "„" + a.quote + "“";
+          quoteEl.textContent = "„" + zitatAnzeige(a.quote) + "“";
         }
         var bodyEl = el("div", "kommentare-note-body");
         bodyEl.textContent = a.body;
@@ -1527,6 +1654,10 @@
         note.appendChild(metaEl);
         note.addEventListener("click", function () { self._focusAnno(a.id); });
         note.addEventListener("keydown", function (e) {
+          // Nur die Notiz selbst — Enter/Leertaste auf „bearbeiten"/„löschen"
+          // steigen hierher auf; ein preventDefault() würde deren Klick
+          // verschlucken und die Knöpfe per Tastatur lahmlegen.
+          if (e.target !== note) return;
           if (e.key === "Enter" || e.key === " " || e.key === "Spacebar") {
             e.preventDefault(); self._focusAnno(a.id);
           }
@@ -1592,6 +1723,7 @@
       });
       eltern.forEach(function (p) { p.normalize(); });
       this._render();
+      if (weg) this._melde(this.texte.meldungGeloescht);
       if (this.onDelete) this.onDelete(id);
       this._webhookAuto(weg, this.texte.aktionGeloescht);
       this._emitChange();
@@ -1614,6 +1746,7 @@
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
+      this._melde(this.texte.meldungHeruntergeladen);
     },
     _downloadJSON: function () {
       this._saveBlob(this._fileBase() + ".json", this.export(), "application/json");
@@ -1631,7 +1764,7 @@
       var subject = (this.emailSubject || T.emailBetreff);
       var title = (global.document && document.title) || "";
       if (title) subject += " – " + title;
-      var src = global.location ? global.location.href : "";
+      var src = exportUrl();
       var intro = T.emailIntro + (src ? " (" + src + ")" : "") + ".\n\n";
       var md = this.exportMarkdown();
       var body = (intro + md).length <= 1500 ? intro + md : intro + T.emailAnhangHinweis;
@@ -1775,22 +1908,64 @@
       var self = this;
       if (this._sendTimer) global.clearTimeout(this._sendTimer);
       btn.textContent = text;
+      this._melde(text);
       this._sendTimer = global.setTimeout(function () {
         btn.textContent = self.texte.sendenBtn;
         self._sendTimer = null;
       }, 2500);
     },
 
+    /**
+     * Kurze Rückmeldung in der Statuszeile — sichtbar für ein paar Sekunden
+     * und über role=status für Vorlesehilfen. Gleicher Text zweimal
+     * hintereinander wird erneut angesagt (erst leeren, dann setzen).
+     */
+    _melde: function (text) {
+      var el = this._statusEl;
+      if (!el || !text) return;
+      var self = this;
+      if (this._statusTimer) global.clearTimeout(this._statusTimer);
+      el.textContent = "";
+      global.setTimeout(function () {
+        if (!self._statusEl) return;
+        el.textContent = text;
+        el.classList.add("is-sichtbar");
+      }, 30);
+      var timer = this._statusTimer = global.setTimeout(function () {
+        el.classList.remove("is-sichtbar");
+        // Nach dem Ausblenden leeren, damit der Text nicht im virtuellen
+        // Lesecursor hängen bleibt — es sei denn, inzwischen kam Neues.
+        global.setTimeout(function () {
+          if (self._statusTimer === timer || self._statusTimer === null) el.textContent = "";
+        }, 250);
+        if (self._statusTimer === timer) self._statusTimer = null;
+      }, 4500);
+    },
+
     _readFiles: function (e) {
       var self = this;
+      var T = this.texte;
       var files = Array.prototype.slice.call(e.target.files);
+      var neu = 0, vorhanden = 0, kaputt = [];
       var reads = files.map(function (file) {
         return file.text().then(function (text) {
-          try { self.import(text); }
-          catch (_) { global.alert(self.texte.leseFehler + file.name); }
+          try {
+            neu += self.import(text);
+            vorhanden += self._letzterImportVorhanden || 0;
+          } catch (_) { kaputt.push(file.name); }
         });
       });
-      Promise.all(reads).then(function () { e.target.value = ""; });
+      Promise.all(reads).then(function () {
+        e.target.value = "";
+        var teile = [];
+        if (neu === 1) teile.push(T.meldungGeladenEins);
+        else if (neu > 1) teile.push(T.meldungGeladenMehr.replace("{n}", neu));
+        if (neu && vorhanden) teile.push(T.meldungVorhanden.replace("{n}", vorhanden));
+        if (!neu && vorhanden) teile.push(T.meldungNichtsNeu);
+        if (!neu && !vorhanden && !kaputt.length) teile.push(T.meldungLeer);
+        if (kaputt.length) teile.push(T.leseFehler + kaputt.join(", "));
+        self._melde(teile.join(" · "));
+      });
     },
 
     /* ---- Öffentliche API -------------------------------------------- */
@@ -1801,7 +1976,7 @@
       });
       var doc = {
         generator: "kommentar-tool",
-        source: global.location ? global.location.href : "",
+        source: exportUrl(),
         sourceTitle: (global.document && document.title) || "",
         author: this.autor,
         exported: new Date().toISOString(),
@@ -1821,7 +1996,7 @@
       var out = [];
       out.push("# " + T.notizenKopf + (title ? " – " + title : ""));
       out.push("");
-      if (global.location) out.push(T.quelleLabel + " " + global.location.href);
+      if (global.location) out.push(T.quelleLabel + " " + exportUrl());
       out.push(T.autorLabel + " " + (this.autor || T.platzhalterName));
       out.push(T.exportiertLabel + " " + new Date().toISOString());
       out.push("");
@@ -1834,7 +2009,7 @@
         } else if (a.kind === "point") {
           head = "◆ " + T.punktLabel + (a.tag ? " · " + a.tag : "");
         } else {
-          head = "„" + a.quote + "“";
+          head = "„" + zitatAnzeige(a.quote) + "“";
         }
         out.push("## " + (i + 1) + ". " + head);
         out.push("");
@@ -1849,20 +2024,26 @@
 
     import: function (jsonOrArray) {
       var data = jsonOrArray;
+      this._letzterImportVorhanden = 0;
       // Kaputtes JSON wirft weiterhin (die Aufrufer melden es der Nutzerin),
       // aber eine gültige Datei mit unerwartetem Inhalt darf nicht werfen.
       if (typeof data === "string") data = JSON.parse(data);
       if (!data || typeof data !== "object") return 0;
       var arr = Array.isArray(data) ? data : (data.annotations || []);
       if (!Array.isArray(arr)) return 0;
-      var added = 0;
+      var added = 0, vorhanden = 0;
       for (var i = 0; i < arr.length; i++) {
         var a = arr[i] && typeof arr[i] === "object" ? fromW3C(arr[i]) : null;
         if (a && a.id && !this.annos.has(a.id)) {
           this.annos.set(a.id, a);
           added++;
+        } else if (a && a.id) {
+          vorhanden++;
         }
       }
+      // Für die Rückmeldung beim Laden; der Rückgabewert bleibt die Zahl
+      // der neuen Einträge (öffentliche API).
+      this._letzterImportVorhanden = vorhanden;
       this._relayout();
       this._render();
       if (added) this._emitChange();
@@ -1906,6 +2087,7 @@
       }
       if (this._ro) { this._ro.disconnect(); this._ro = null; }
       if (this._sendTimer) { global.clearTimeout(this._sendTimer); this._sendTimer = null; }
+      if (this._statusTimer) { global.clearTimeout(this._statusTimer); this._statusTimer = null; }
       if (this._mq && this._onMqChange) {
         if (this._mq.removeEventListener) this._mq.removeEventListener("change", this._onMqChange);
         else if (this._mq.removeListener) this._mq.removeListener(this._onMqChange);
@@ -1919,6 +2101,7 @@
       // Container wieder freigeben, damit init() erneut greifen kann
       this.container.removeAttribute("data-kommentare-aktiv");
       this._sendBtn = null; // späte Rückmeldungen laufen ins Leere
+      this._statusEl = null;
 
       if (this._wrapper) {
         // Container an ursprüngliche Position zurücksetzen

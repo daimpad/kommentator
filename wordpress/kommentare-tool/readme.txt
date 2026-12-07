@@ -4,7 +4,7 @@ Tags: annotation, kommentare, markierung, feedback, review
 Requires at least: 5.0
 Tested up to: 6.8
 Requires PHP: 7.0
-Stable tag: 1.17.0
+Stable tag: 1.18.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -161,6 +161,40 @@ Knopf „Per E-Mail senden" öffnet einen lokalen Entwurf, es wird nichts
 serverseitig verschickt.
 
 == Changelog ==
+
+= 1.18.0 =
+Ergebnis einer Prüfung von Code und Bedienung.
+
+* Sicherheit: Der Konfigurations-Endpunkt gab Adresse der Sammelstelle und
+  Geheimwort an jede angemeldete Person heraus — auch an Abonnent:innen auf
+  Seiten mit offener Registrierung und auch dort, wo das Werkzeug per Filter
+  für sie gar nicht lud. Er antwortet Angemeldeten jetzt nur noch mit einer
+  eigenen Nonce, die ausschließlich auf Seiten mit geladenem Werkzeug entsteht,
+  und nur, wenn der Bereich (Frontend/Backend) eingeschaltet ist. Im Backend
+  liefert er die Backend-Werte. Der Filter kommentare_rest_erlaubt bekommt als
+  zweites Argument den Kontext („frontend" oder „admin") und gilt jetzt auch
+  für Angemeldete.
+* Fix: „bearbeiten" und „löschen" an einer Notiz reagierten nicht auf Enter
+  oder Leertaste — ohne Maus ließ sich keine Notiz ändern.
+* Fix: Ein getippter Kommentar ging verloren, sobald man eine andere Stelle
+  markierte; Esc verwarf ihn ohne Nachfrage. Jetzt bleibt der Entwurf stehen
+  (mit Hinweis), und Esc verwirft erst beim zweiten Druck. „Speichern" ist bei
+  leerem Feld gesperrt — vorher schloss es still, und beim Bearbeiten blieb
+  unbemerkt der alte Text stehen.
+* Fix: Eine Auswahl über mehrere Absätze, Listenpunkte oder Tabellenzellen
+  erzeugte leere Markierungen zwischen den Blöcken (ungültiges HTML, gelbe
+  Flecken, verrutschter Inhalt) und brach die Überschrift im Markdown-Export um.
+* Datenschutz: Export, Markdown und E-Mail-Text nehmen die Seitenadresse ohne
+  Sitzungs- und Schlüsselparameter mit (z. B. _wpnonce aus wp-admin) und ohne
+  Anker. Die Seitenkennung (page_id u. ä.) bleibt erhalten.
+* Neu: Kurze Statusmeldungen nach Speichern, Ändern, Löschen, Herunterladen
+  und Laden — sichtbar und für Vorlesehilfen (role=status). Beim Laden steht
+  da, wie viele Kommentare neu waren und wie viele schon vorhanden; eine
+  unlesbare Datei meldet sich dort statt mit einem blockierenden Dialog.
+* Barrierefreiheit: Nach dem Öffnen des Menüs führt Tab ins Menü, Esc gibt den
+  Fokus an den Menü-Knopf zurück. Die Randspalte schneidet den Fokusring nicht
+  mehr ab.
+* Hilfetext nannte einen Knopf, den es so nicht gibt.
 
 = 1.17.0 =
 * Neu: Das Plugin meldet neue Fassungen selbst. Sie erscheinen wie bei jedem

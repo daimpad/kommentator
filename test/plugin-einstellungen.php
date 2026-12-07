@@ -12,6 +12,10 @@
    Unten steht eine Minimal-Attrappe der genutzten WordPress-Funktionen; sie
    bildet nur so viel nach, wie das Plugin tatsächlich anfasst.
    ========================================================================== */
+// Nur auf der Kommandozeile — liegt test/ auf einem Server im Web, tut ein
+// Aufruf von außen hier nichts.
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+
 define('ABSPATH', '/wp/');
 $GLOBALS['opt'] = array();
 $GLOBALS['filters'] = array();
@@ -33,7 +37,18 @@ function register_setting($g, $n, $a = array()) {}
 function register_rest_route($ns, $route, $args = array()) { $GLOBALS['rest'][$ns . $route] = $args; }
 function rest_url($p = '') { return 'https://example.org/wp-json/' . ltrim($p, '/'); }
 function rest_ensure_response($d) { return new AttrappeAntwort($d); }
-function wp_create_nonce($a = -1) { return 'nonce123'; }
+/* Nonces je Aktion verschieden — sonst ließe sich nicht pruefen, dass eine
+   Nonce fuer den falschen Zweck abgewiesen wird. */
+function wp_create_nonce($a = -1) { return 'n_' . $a; }
+class AttrappeAnfrage {
+    private $kopf; private $param;
+    public function __construct($kopf = array(), $param = array()) {
+        $this->kopf = array(); foreach ($kopf as $k => $v) { $this->kopf[strtolower(str_replace('-', '_', $k))] = $v; }
+        $this->param = $param;
+    }
+    public function get_header($k) { $k = strtolower(str_replace('-', '_', $k)); return $this->kopf[$k] ?? null; }
+    public function get_param($k) { return $this->param[$k] ?? null; }
+}
 function is_customize_preview() { return false; }
 class AttrappeAntwort {
     public $daten; public $header = array();
@@ -76,7 +91,7 @@ function wp_parse_url($u, $c = -1) { $p = parse_url($u); return $p === false ? a
 function wp_json_encode($v) { return json_encode($v); }
 function wp_enqueue_style() {}
 function wp_enqueue_script() {}
-function wp_add_inline_script() {}
+function wp_add_inline_script($h = '', $d = '') { $GLOBALS['inline'] = $d; }
 
 /* --- Attrappe fuer die Update-Anbindung ---------------------------------
    $GLOBALS['http'] ist die vorgegebene Antwort auf wp_remote_get(),
@@ -99,8 +114,8 @@ function wp_remote_retrieve_body($r) { return is_array($r) ? ($r['body'] ?? '') 
 function get_site_transient($k) { return $GLOBALS['transient'][$k] ?? false; }
 function set_site_transient($k, $v, $t = 0) { $GLOBALS['transient'][$k] = $v; }
 function delete_site_transient($k) { unset($GLOBALS['transient'][$k]); }
-function wp_nonce_url($u, $a = -1) { return $u . '&_wpnonce=nonce123'; }
-function wp_verify_nonce($n, $a = -1) { return $n === 'nonce123'; }
+function wp_nonce_url($u, $a = -1) { return $u . '&_wpnonce=' . wp_create_nonce($a); }
+function wp_verify_nonce($n, $a = -1) { return $n === 'n_' . $a; }
 function add_query_arg($k, $v, $u) { return $u . '?' . $k . '=' . $v; }
 function wp_unslash($v) { return $v; }
 function wp_safe_redirect($u) { $GLOBALS['redirect'] = $u; }
@@ -268,14 +283,73 @@ pruef('Endpunkt: nur persoenliche Werte', array_keys($antwort->daten) === kommen
 pruef('Endpunkt: verbietet Zwischenspeichern',
     isset($antwort->header['Cache-Control']) && strpos($antwort->header['Cache-Control'], 'no-store') !== false);
 
+// Angemeldet heisst nicht berechtigt: ohne die Nonce, die nur auf Seiten
+// mit geladenem Werkzeug entsteht, gibt der Endpunkt nichts heraus.
 $GLOBALS['eingeloggt'] = true;
-pruef('Endpunkt: angemeldet erlaubt', kommentare_rest_erlaubt() === true);
+$frontNonce = wp_create_nonce('kommentare_konfiguration_frontend');
+$adminNonce = wp_create_nonce('kommentare_konfiguration_admin');
+$anfrage = function ($nonce, $kontext = 'frontend') {
+    return new AttrappeAnfrage($nonce === null ? array() : array('X-Kommentare-Zugang' => $nonce),
+                               array('kontext' => $kontext));
+};
+pruef('Endpunkt: angemeldet mit Zugang erlaubt', kommentare_rest_erlaubt($anfrage($frontNonce)) === true);
+pruef('Endpunkt: angemeldet OHNE Zugang abgewiesen', kommentare_rest_erlaubt($anfrage(null)) === false);
+pruef('Endpunkt: ohne Anfrage-Objekt abgewiesen', kommentare_rest_erlaubt() === false);
+pruef('Endpunkt: falscher Zugang abgewiesen', kommentare_rest_erlaubt($anfrage('n_wp_rest')) === false);
+pruef('Endpunkt: Frontend-Zugang gilt nicht fuers Backend',
+    kommentare_rest_erlaubt($anfrage($frontNonce, 'admin')) === false);
+update_option('kommentare_optionen', array('frontend' => 1, 'backend' => 1, 'nur_eingeloggt' => 1));
+pruef('Endpunkt: Backend mit Backend-Zugang erlaubt',
+    kommentare_rest_erlaubt($anfrage($adminNonce, 'admin')) === true);
+update_option('kommentare_optionen', array('frontend' => 0, 'backend' => 1, 'nur_eingeloggt' => 1));
+pruef('Endpunkt: Frontend aus -> auch mit Zugang abgewiesen',
+    kommentare_rest_erlaubt($anfrage($frontNonce)) === false);
+update_option('kommentare_optionen', array('frontend' => 1, 'backend' => 0, 'nur_eingeloggt' => 1));
+pruef('Endpunkt: Backend aus -> auch mit Zugang abgewiesen',
+    kommentare_rest_erlaubt($anfrage($adminNonce, 'admin')) === false);
+// Unbekannter Kontext faellt auf Frontend zurueck
+pruef('Endpunkt: unbekannter Kontext gilt als Frontend', kommentare_rest_kontext($anfrage(null, 'xyz')) === 'frontend');
+
 $GLOBALS['eingeloggt'] = false;
-pruef('Endpunkt: Gast abgewiesen, wenn nur angemeldet', kommentare_rest_erlaubt() === false);
+update_option('kommentare_optionen', array('frontend' => 1, 'nur_eingeloggt' => 1));
+pruef('Endpunkt: Gast abgewiesen, wenn nur angemeldet', kommentare_rest_erlaubt($anfrage(null)) === false);
 update_option('kommentare_optionen', array('frontend' => 1, 'nur_eingeloggt' => 0));
-pruef('Endpunkt: Gast erlaubt, wenn oeffentlich', kommentare_rest_erlaubt() === true);
+pruef('Endpunkt: Gast erlaubt, wenn oeffentlich', kommentare_rest_erlaubt($anfrage(null)) === true);
+pruef('Endpunkt: Gast nie im Backend-Kontext', kommentare_rest_erlaubt($anfrage(null, 'admin')) === false);
 update_option('kommentare_optionen', array('frontend' => 0, 'nur_eingeloggt' => 0));
-pruef('Endpunkt: Gast abgewiesen, wenn Frontend aus', kommentare_rest_erlaubt() === false);
+pruef('Endpunkt: Gast abgewiesen, wenn Frontend aus', kommentare_rest_erlaubt($anfrage(null)) === false);
+
+// Der Filter bekommt den Kontext und hat das letzte Wort
+$GLOBALS['filters']['kommentare_rest_erlaubt'][] = function ($ok, $kontext = '') {
+    $GLOBALS['rest_kontext'] = $kontext; return false;
+};
+update_option('kommentare_optionen', array('frontend' => 1, 'nur_eingeloggt' => 0));
+pruef('Endpunkt: Filter kann abweisen', kommentare_rest_erlaubt($anfrage(null)) === false);
+pruef('Endpunkt: Filter kennt den Kontext', ($GLOBALS['rest_kontext'] ?? '') === 'frontend');
+$GLOBALS['filters']['kommentare_rest_erlaubt'] = array();
+
+// Backend-Anfrage bekommt Backend-Werte (Filter mit $is_admin)
+$GLOBALS['eingeloggt'] = true;
+$GLOBALS['filters']['kommentare_init_config'][] = function ($c, $is_admin = false) {
+    $c['webhook'] = $is_admin ? 'https://admin.test/exec' : 'https://front.test/exec'; return $c;
+};
+$vorne  = kommentare_rest_konfiguration($anfrage($frontNonce));
+$hinten = kommentare_rest_konfiguration($anfrage($adminNonce, 'admin'));
+pruef('Endpunkt: Frontend-Kontext liefert Frontend-Werte', $vorne->daten['webhook'] === 'https://front.test/exec');
+pruef('Endpunkt: Backend-Kontext liefert Backend-Werte', $hinten->daten['webhook'] === 'https://admin.test/exec');
+$GLOBALS['filters']['kommentare_init_config'] = array();
+
+// Das ausgelieferte Startskript schickt Kontext und Zugang mit
+$GLOBALS['inline'] = '';
+kommentare_enqueue(false);
+pruef('Startskript: fragt mit Kontext frontend', strpos($GLOBALS['inline'], 'kontext=frontend') !== false);
+pruef('Startskript: schickt den Frontend-Zugang mit',
+    strpos($GLOBALS['inline'], 'X-Kommentare-Zugang') !== false && strpos($GLOBALS['inline'], $frontNonce) !== false);
+$GLOBALS['inline'] = '';
+kommentare_enqueue(true);
+pruef('Startskript: Backend fragt mit Kontext admin und Backend-Zugang',
+    strpos($GLOBALS['inline'], 'kontext=admin') !== false && strpos($GLOBALS['inline'], $adminNonce) !== false);
+$GLOBALS['eingeloggt'] = false;
 
 $t = kommentare_optionen_pruefen(array('webhook_token' => '  mein Wort  '));
 pruef('Geheimwort: wird getrimmt gespeichert', $t['webhook_token'] === 'mein Wort');

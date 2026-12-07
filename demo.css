@@ -160,6 +160,10 @@ body{
   font-family:var(--nz-display);font-weight:700;letter-spacing:-.02em;
 }
 #content h1{font-size:var(--nz-text-xl);line-height:1.05;margin:0 0 var(--nz-space-5)}
+/* Nach dem Namens-Modal bekommt der Text den Fokus (tabindex=-1), damit
+   Vorlesehilfen dort beginnen. Ein Rahmen um den ganzen Block hilft dabei
+   niemandem — Bedienelemente behalten ihren Ring. */
+#content:focus{outline:none}
 #content p{margin:0 0 var(--nz-space-4)}
 #content code{
   font-family:var(--nz-mono);font-size:.88em;
@@ -217,7 +221,7 @@ body{
   padding:var(--nz-space-3) 14px;margin-bottom:var(--nz-space-5);
 }
 .gate-box input:focus{
-  outline:var(--nz-strong-w) solid var(--nz-signal-strong);outline-offset:2px;
+  outline:var(--nz-strong-w) solid var(--nz-ink);outline-offset:2px;
 }
 
 /* Hell/Dunkel im Modal — kleiner sekundärer Knopf, Fläche hell statt grün:
@@ -234,7 +238,7 @@ body{
 .gate-theme:hover{transform:translate(-2px,-2px);box-shadow:5px 5px 0 0 var(--nz-schatten)}
 .gate-theme:active{transform:translate(3px,3px);box-shadow:0 0 0 0 var(--nz-schatten)}
 .gate-theme:focus-visible{
-  outline:var(--nz-strong-w) solid var(--nz-signal-strong);outline-offset:3px;
+  outline:var(--nz-strong-w) solid var(--nz-ink);outline-offset:3px;
 }
 
 /* ============================================================================
@@ -273,7 +277,13 @@ body{
 #gate-go:focus-visible,
 .kommentare-btn:focus-visible,
 .kommentare-fab:focus-visible{
-  outline:var(--nz-strong-w) solid var(--nz-signal-strong);outline-offset:3px;
+  outline:var(--nz-strong-w) solid var(--nz-ink);outline-offset:3px;
+}
+/* Eingabefeld im Kommentar: derselbe Tinten-Ring wie an den Knöpfen. Das
+   Werkzeug färbt den Rahmen beim Fokus in die Fokusfarbe — hier ist der
+   Rahmen aber schon im Ruhezustand Tinte, ein Wechsel wäre unsichtbar. */
+.kommentare-compose textarea:focus{
+  outline:var(--nz-strong-w) solid var(--nz-ink);outline-offset:2px;box-shadow:none;
 }
 .kommentare-btn:disabled{
   opacity:.45;cursor:not-allowed;transform:none;
@@ -325,7 +335,10 @@ body{
   --k-accent-ink:#000;
   --k-accent-soft:var(--nz-signal-soft);
   --k-el:var(--nz-ink);
-  --k-focus:var(--nz-signal-strong);
+  /* Fokusring in Tinte, nicht in Grün: #00E88D erreicht auf Papier nur
+     1,59:1, für Bedienelemente verlangt WCAG 1.4.11 mindestens 3:1. Tinte
+     kippt mit dem Modus und liegt hell wie dunkel bei rund 20:1. */
+  --k-focus:var(--nz-ink);
 
   /* Markierung im Text: das Signal-Grün ist im CI genau dafür da */
   --k-mark:var(--nz-signal);

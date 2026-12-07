@@ -1211,6 +1211,326 @@ check("A11y: Notiz hat einen aria-label",
 check("A11y: Notiz bleibt Listenelement und fokussierbar",
   notizName.rolle === "listitem" && notizName.tab === "0");
 
+// === Paket 1 =============================================================
+
+// --- Notiz-Knöpfe per Tastatur ------------------------------------------
+// Enter/Leertaste auf „bearbeiten“/„löschen“ stiegen zur Notiz auf; deren
+// keydown rief preventDefault() und verschluckte den Klick des Knopfes.
+await load();
+await selectAndComment("Platzhaltertext", "Tastaturnotiz");
+const knopf = async (text) => {
+  await page.evaluate((text) => {
+    const b = [...window.instanz._notesEl.querySelectorAll(".kommentare-note-actions .kommentare-btn")]
+      .find((x) => x.textContent === text);
+    b.focus();
+  }, text);
+};
+await knopf("bearbeiten");
+await page.keyboard.press("Enter");
+const nachBearbeiten = await page.evaluate(() => ({
+  offen: !window.instanz._composeEl.classList.contains("kommentare-hidden"),
+  editing: window.instanz._editing !== null
+}));
+check("Tastatur: Enter auf „bearbeiten“ öffnet das Bearbeiten",
+  nachBearbeiten.offen && nachBearbeiten.editing);
+await page.evaluate(() => window.instanz._closeCompose());
+await knopf("löschen");
+await page.keyboard.press(" ");
+const nachLoeschen = await page.evaluate(() => window.instanz.getAnnotations().length);
+check("Tastatur: Leertaste auf „löschen“ löscht die Notiz", nachLoeschen === 0);
+
+// --- Statuszeile statt Stille und alert() --------------------------------
+await load();
+let dialoge = 0;
+page.on("dialog", (d) => { dialoge++; d.dismiss(); });
+const statusText = () => page.evaluate(() => window.instanz._statusEl.textContent);
+const warteStatus = (erwartet) => page.waitForFunction(
+  (e) => window.instanz._statusEl && window.instanz._statusEl.textContent.indexOf(e) !== -1,
+  erwartet, { timeout: 3000 }).then(() => true).catch(() => false);
+const statusAttr = await page.evaluate(() => {
+  const s = window.instanz._statusEl;
+  return { role: s.getAttribute("role"), live: s.getAttribute("aria-live") };
+});
+check("Status: eigene Live-Region (role=status, polite)",
+  statusAttr.role === "status" && statusAttr.live === "polite");
+
+await selectAndComment("Platzhaltertext", "Statusprobe");
+check("Status: Speichern wird gemeldet", await warteStatus("Kommentar gespeichert"));
+
+const ladeDatei = async (name, inhalt) => {
+  await page.setInputFiles("input[type=file]", {
+    name, mimeType: "application/json", buffer: Buffer.from(inhalt)
+  });
+};
+const eigenerExport = await page.evaluate(() => window.instanz.export());
+await ladeDatei("doppelt.json", eigenerExport);
+check("Status: dieselbe Datei erneut -> „Nichts Neues“", await warteStatus("Nichts Neues"));
+
+await ladeDatei("kaputt.json", "{kaputt");
+check("Status: kaputte Datei wird gemeldet",
+  await warteStatus("Datei konnte nicht gelesen werden: kaputt.json"));
+check("Status: kein blockierendes alert() mehr", dialoge === 0);
+
+await ladeDatei("fremd.json", '{"foo":1}');
+check("Status: Datei ohne Kommentare wird gemeldet",
+  await warteStatus("Keine Kommentare in der Datei gefunden"));
+
+const gemischt = await page.evaluate(() => {
+  const eigen = JSON.parse(window.instanz.export());
+  const liste = eigen.annotations || eigen;
+  const neu = (id, t) => ({ id, type: "Annotation", creator: { name: "Andere" },
+    body: [{ type: "TextualBody", value: t }],
+    target: { selector: [{ type: "TextQuoteSelector", exact: "Zeichenposition" }] } });
+  return JSON.stringify({ annotations: liste.concat([neu("st-a", "eins"), neu("st-b", "zwei")]) });
+});
+await ladeDatei("gemischt.json", gemischt);
+check("Status: neu und vorhanden werden gezählt",
+  await warteStatus("2 neue Kommentare geladen · 1 schon vorhanden"));
+
+await page.evaluate(() => {
+  const b = [...window.instanz._notesEl.querySelectorAll(".kommentare-note-actions .kommentare-btn")]
+    .find((x) => x.textContent === "löschen");
+  b.click();
+});
+check("Status: Löschen wird gemeldet", await warteStatus("Kommentar gelöscht"));
+
+// --- Entwurf geht nicht mehr verloren ------------------------------------
+await load();
+const markiere = (exact) => page.evaluate((exact) => {
+  const c = document.getElementById("content");
+  const w = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
+  let n;
+  while ((n = w.nextNode())) {
+    const i = n.nodeValue.indexOf(exact);
+    if (i !== -1) {
+      const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + exact.length);
+      const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+      c.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+      return true;
+    }
+  }
+  return false;
+}, exact);
+await markiere("Platzhaltertext");
+await page.fill(".kommentare-compose textarea", "Langer, wichtiger Entwurf");
+await markiere("Zeichenposition");
+const nachZweiterAuswahl = await page.evaluate(() => ({
+  text: window.instanz._composeText.value,
+  zitat: window.instanz.pending && window.instanz.pending.quote
+}));
+check("Entwurf: neue Auswahl überschreibt den Text nicht",
+  nachZweiterAuswahl.text === "Langer, wichtiger Entwurf");
+check("Entwurf: die ursprüngliche Stelle bleibt gemerkt",
+  nachZweiterAuswahl.zitat === "Platzhaltertext");
+check("Entwurf: Hinweis erscheint", await warteStatus("Erst den offenen Kommentar"));
+
+await page.focus(".kommentare-compose textarea");
+await page.keyboard.press("Escape");
+const nachErstemEsc = await page.evaluate(() =>
+  !window.instanz._composeEl.classList.contains("kommentare-hidden"));
+check("Entwurf: erstes Esc verwirft nicht", nachErstemEsc === true);
+check("Entwurf: erstes Esc kündigt das zweite an", await warteStatus("Noch einmal Esc"));
+await page.keyboard.press("Escape");
+const nachZweitemEsc = await page.evaluate(() =>
+  window.instanz._composeEl.classList.contains("kommentare-hidden"));
+check("Entwurf: zweites Esc verwirft", nachZweitemEsc === true);
+
+// Ohne Text schließt ein einzelnes Esc sofort — keine unnötige Hürde
+await markiere("Platzhaltertext");
+await page.keyboard.press("Escape");
+check("Entwurf: leeres Feld schließt mit einem Esc", await page.evaluate(() =>
+  window.instanz._composeEl.classList.contains("kommentare-hidden")));
+
+// Leeres Speichern ist gesperrt und schließt nicht still
+await markiere("Platzhaltertext");
+const leer = await page.evaluate(() => {
+  const inst = window.instanz;
+  const gesperrt = inst._saveBtn.disabled;
+  inst._saveComment();
+  return { gesperrt, nochOffen: !inst._composeEl.classList.contains("kommentare-hidden"),
+           anzahl: inst.getAnnotations().length };
+});
+check("Leer: „Speichern“ ist gesperrt", leer.gesperrt === true);
+check("Leer: Speichern ohne Text schließt nicht still", leer.nochOffen === true && leer.anzahl === 0);
+await page.fill(".kommentare-compose textarea", "jetzt mit Text");
+check("Leer: mit Text wird „Speichern“ frei",
+  await page.evaluate(() => window.instanz._saveBtn.disabled === false));
+await page.evaluate(() => window.instanz._saveComment());
+
+// Beim Bearbeiten: unveränderter Text ist kein Entwurf, geleerter Text sperrt
+const bearbeiten = await page.evaluate(() => {
+  const inst = window.instanz;
+  const id = inst.getAnnotations()[0].id;
+  inst._startEdit(id);
+  const unveraendertKeinEntwurf = inst._hatEntwurf() === false;
+  inst._composeText.value = "";
+  inst._composeText.dispatchEvent(new Event("input"));
+  const gesperrt = inst._saveBtn.disabled;
+  inst._saveComment();
+  const alterText = inst.getAnnotations()[0].body[0].value;
+  inst._closeCompose();
+  return { unveraendertKeinEntwurf, gesperrt, alterText };
+});
+check("Bearbeiten: unveränderter Text gilt nicht als Entwurf", bearbeiten.unveraendertKeinEntwurf);
+check("Bearbeiten: geleertes Feld sperrt „Speichern“", bearbeiten.gesperrt === true);
+check("Bearbeiten: kein stilles Speichern mit leerem Text", bearbeiten.alterText === "jetzt mit Text");
+
+// --- Auswahl über mehrere Blöcke: keine Leer-Markierungen ---------------
+const bloecke = await page.evaluate(() => {
+  const host = document.createElement("div");
+  host.id = "bloecke";
+  host.innerHTML =
+    "\n  <p>Erster Absatz endet hier.</p>\n  <p>Zweiter Absatz beginnt.</p>\n" +
+    "  <ul>\n    <li>Punkt eins</li>\n    <li>Punkt zwei</li>\n  </ul>\n" +
+    "  <table><tbody>\n    <tr>\n      <td>Zelle A</td>\n      <td>Zelle B</td>\n    </tr>\n  </tbody></table>\n";
+  document.querySelector(".wrap").appendChild(host);
+  const inst = window.Kommentare.init({ container: "#bloecke", notes: "floating", autor: "Block" });
+  const ps = host.querySelectorAll("p"), li = host.querySelectorAll("li"), td = host.querySelectorAll("td");
+  // Relativ zum Container messen: Nach dem Speichern springt der Fokus auf
+  // die Markierung und scrollt die Seite — das ist kein Layout-Sprung.
+  const relativ = (e) => e.getBoundingClientRect().top - host.getBoundingClientRect().top;
+  const vorher = { p2: relativ(ps[1]), li2: relativ(li[1]) };
+  const waehle = (a, ao, b, bo) => {
+    const r = document.createRange(); r.setStart(a, ao); r.setEnd(b, bo);
+    const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+    host.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+  };
+  // Über zwei Absätze, über die Liste, über die Tabellenzeile
+  waehle(ps[0].firstChild, 15, ps[1].firstChild, 7);
+  inst._composeText.value = "über zwei Absätze"; inst._saveComment();
+  waehle(li[0].firstChild, 0, li[1].firstChild, 5);
+  inst._composeText.value = "über die Liste"; inst._saveComment();
+  waehle(td[0].firstChild, 0, td[1].firstChild, 5);
+  inst._composeText.value = "über die Zeile"; inst._saveComment();
+  const marks = [...host.querySelectorAll("mark.kommentare-mark")];
+  const res = {
+    anzahl: inst.getAnnotations().length,
+    falscheEltern: marks.filter((m) => /^(DIV|UL|OL|TR|TBODY|TABLE)$/.test(m.parentNode.nodeName)).length,
+    leere: marks.filter((m) => m.textContent === "").length,
+    nurLeerraum: marks.filter((m) => !/\S/.test(m.textContent)).length,
+    sprungP2: Math.abs(relativ(ps[1]) - vorher.p2),
+    sprungLi2: Math.abs(relativ(li[1]) - vorher.li2),
+    kopfzeilen: inst.exportMarkdown().split("\n").filter((z) => z.indexOf("## ") === 0)
+  };
+  inst.destroy(); host.remove();
+  return res;
+});
+check("Blöcke: drei Kommentare angelegt", bloecke.anzahl === 3);
+check("Blöcke: kein <mark> direkt in div/ul/tr", bloecke.falscheEltern === 0);
+check("Blöcke: keine leeren oder reinen Leerraum-Markierungen",
+  bloecke.leere === 0 && bloecke.nurLeerraum === 0);
+check("Blöcke: nachfolgender Inhalt springt nicht", bloecke.sprungP2 < 1 && bloecke.sprungLi2 < 1);
+check("Blöcke: Markdown-Überschriften bleiben einzeilig",
+  bloecke.kopfzeilen.length === 3 && bloecke.kopfzeilen.every((z) => z.indexOf("\n") === -1 &&
+    /„.*“/.test(z)));
+
+// --- Exporte nehmen keine Sitzungs- oder Schlüsselparameter mit ----------
+await page.goto(demoUrl + "?page_id=42&_wpnonce=abc123&foo=bar&access_token=xyz&Passwort=geheim#anker");
+await page.fill("#gate-name", "Gast");
+await page.click("#gate-go");
+await selectAndComment("Platzhaltertext", "Adressprobe");
+const adressen = await page.evaluate(() => {
+  const inst = window.instanz;
+  const json = JSON.parse(inst.export());
+  const md = inst.exportMarkdown();
+  const mail = decodeURIComponent(inst._mailtoHref ? inst._mailtoHref() : "");
+  return { source: json.source, md, mail };
+});
+const sauber = (s) => !/_wpnonce|abc123|access_token|xyz|Passwort|geheim|#anker/.test(s);
+check("Export: JSON-Quelle ohne Nonce, Token, Passwort, Anker", sauber(adressen.source));
+check("Export: Seitenkennung bleibt erhalten",
+  /page_id=42/.test(adressen.source) && /foo=bar/.test(adressen.source));
+check("Export: Markdown-Quelle bereinigt", sauber(adressen.md) && /page_id=42/.test(adressen.md));
+check("Export: E-Mail-Text bereinigt", !adressen.mail || sauber(adressen.mail));
+
+// --- Fokus: Modal hält ihn, übergibt ihn, Menü und Ring --------------------
+await page.goto(demoUrl);
+// Tab läuft im Modal im Kreis
+const imModal = [];
+for (let i = 0; i < 6; i++) {
+  await page.keyboard.press("Tab");
+  imModal.push(await page.evaluate(() => !!document.activeElement.closest("#gate")));
+}
+check("Modal: Tab verlässt das Namens-Modal nicht", imModal.every(Boolean));
+await page.focus("#gate-name");
+await page.keyboard.press("Enter");
+check("Modal: danach liegt der Fokus auf dem Text",
+  await page.evaluate(() => document.activeElement && document.activeElement.id === "content"));
+
+// Menü: Tab führt vom Knopf ins Menü, Esc zurück auf den Knopf
+await page.focus(".kommentare-fab");
+await page.keyboard.press("Enter");
+await page.keyboard.press("Tab");
+check("Menü: Tab nach dem Öffnen landet im Menü",
+  await page.evaluate(() => !!document.activeElement.closest(".kommentare-panel")));
+await page.keyboard.press("Escape");
+const nachEsc = await page.evaluate(() => ({
+  zu: window.instanz._panelEl.classList.contains("kommentare-hidden"),
+  fokusAufKnopf: document.activeElement === window.instanz._fabEl
+}));
+check("Menü: Esc schließt und gibt den Fokus an den Knopf zurück",
+  nachEsc.zu && nachEsc.fokusAufKnopf);
+
+// Fokusring: mindestens 3:1 gegen den Seitenhintergrund (WCAG 1.4.11)
+// Erst per Tastatur fokussieren — nur dann greift :focus-visible, sonst misst
+// man die Ringfarbe eines Knopfes, der gar keinen Ring zeigt.
+await page.keyboard.press("Escape");
+await page.focus(".kommentare-fab");
+const sichtbar = await page.evaluate(() => window.instanz._fabEl.matches(":focus-visible"));
+check("Fokusring: Knopf zeigt den Ring (Vorbedingung)", sichtbar === true);
+const ring = await page.evaluate(() => {
+  const lum = (c) => {
+    const m = c.match(/[\d.]+/g).map(Number);
+    const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+    return 0.2126 * f(m[0]) + 0.7152 * f(m[1]) + 0.0722 * f(m[2]);
+  };
+  const k = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const fab = window.instanz._fabEl;
+  const farbe = getComputedStyle(fab).outlineColor;
+  return k(farbe, getComputedStyle(document.body).backgroundColor);
+});
+check("Fokusring: mindestens 3:1 gegen das Papier", ring >= 3);
+
+// Randspalte schneidet den Ring nicht ab: Innenabstand >= Ringbreite + Abstand
+const platz = await page.evaluate(() => {
+  const btn = document.querySelector(".kommentare-margin .kommentare-mode-toggle");
+  if (!btn) return null;
+  btn.focus();
+  const cs = getComputedStyle(btn);
+  const ringAussen = parseFloat(cs.outlineWidth) + parseFloat(cs.outlineOffset);
+  const spalte = btn.closest(".kommentare-margin");
+  const scs = getComputedStyle(spalte);
+  if (scs.overflowY === "visible") return { ok: true };
+  const s = spalte.getBoundingClientRect(), b = btn.getBoundingClientRect();
+  const links = b.left - (s.left + parseFloat(scs.borderLeftWidth));
+  // Rechte Schnittkante = Polsterkante ohne Scrollbalken
+  const rechts = (s.left + parseFloat(scs.borderLeftWidth) + spalte.clientWidth) - b.right;
+  return { ok: links >= ringAussen - 0.5 && rechts >= ringAussen - 0.5, links, rechts, ringAussen };
+});
+check("Fokusring: Randspalte lässt Platz für den ganzen Ring", !platz || platz.ok);
+
+// Auch das Eingabefeld: Im Fokus braucht es einen sichtbaren Ring (>= 3:1
+// gegen das Papier). Erst nach dem Übergang messen (0,15 s), sonst sieht man
+// noch den Ruhezustand.
+const feldRahmen = await page.evaluate(async () => {
+  const lum = (c) => {
+    const m = c.match(/[\d.]+/g).map(Number);
+    const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+    return 0.2126 * f(m[0]) + 0.7152 * f(m[1]) + 0.0722 * f(m[2]);
+  };
+  const k = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const inst = window.instanz;
+  inst._openCompose({ left: 100, right: 100, top: 100, bottom: 100 });
+  const ta = inst._composeText; ta.focus();
+  await new Promise((r) => setTimeout(r, 350));
+  const cs = getComputedStyle(ta);
+  const ring = cs.outlineStyle !== "none" && parseFloat(cs.outlineWidth) >= 2
+    ? k(cs.outlineColor, getComputedStyle(document.body).backgroundColor) : 0;
+  inst._closeCompose();
+  return ring;
+});
+check("Fokusring: Eingabefeld zeigt einen Ring mit mindestens 3:1", feldRahmen >= 3);
+
 await browser.close();
 const failed = results.filter((r) => !r[1]);
 console.log("\n" + (results.length - failed.length) + "/" + results.length + " checks passed");

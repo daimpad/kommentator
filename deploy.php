@@ -28,10 +28,10 @@
  *   - Zwei gleichzeitige Zustellungen stolpern nicht übereinander (Sperrdatei).
  * ======================================================================== */
 
-/** Zweig, der ausgeliefert wird. */
+/** Zweig, der ausgeliefert wird. Nur übliche Zweignamen — er landet in einer Refspec. */
 function kommentator_deploy_zweig() {
     $zweig = getenv('KOMMENTATOR_DEPLOY_BRANCH');
-    return is_string($zweig) && $zweig !== '' ? $zweig : 'main';
+    return is_string($zweig) && preg_match('#^[A-Za-z0-9._/-]+$#', $zweig) ? $zweig : 'main';
 }
 
 /** Verzeichnis des Klons — dort, wo diese Datei liegt. */
@@ -96,11 +96,44 @@ function kommentator_deploy_ref($rumpf, $inhaltstyp = 'application/json') {
     return $daten['ref'];
 }
 
+/**
+ * Wohin das Protokoll schreibt. Umlenkbar (Konstante oder Umgebungsvariable
+ * KOMMENTATOR_DEPLOY_LOG) — vor allem für den Test, der sonst bei jedem Lauf
+ * erfundene Einträge ins echte Protokoll des Servers schrieb.
+ */
+function kommentator_deploy_protokolldatei() {
+    if (defined('KOMMENTATOR_DEPLOY_LOG')) {
+        return KOMMENTATOR_DEPLOY_LOG;
+    }
+    $aus_umgebung = getenv('KOMMENTATOR_DEPLOY_LOG');
+    if (is_string($aus_umgebung) && $aus_umgebung !== '') {
+        return $aus_umgebung;
+    }
+    return dirname(kommentator_deploy_verzeichnis()) . '/kommentator-deploy.log';
+}
+
 /** Eine Zeile ins Protokoll — nie ein Grund, die Auslieferung abzubrechen. */
 function kommentator_deploy_protokoll($zeile) {
-    $datei = dirname(kommentator_deploy_verzeichnis()) . '/kommentator-deploy.log';
+    $datei = kommentator_deploy_protokolldatei();
+    // Nicht endlos wachsen lassen: ab 1 MB einmal beiseitelegen.
+    if (@filesize($datei) > 1024 * 1024) {
+        @rename($datei, $datei . '.1');
+    }
     $stempel = gmdate('Y-m-d H:i:s') . ' UTC  ';
     @file_put_contents($datei, $stempel . $zeile . "\n", FILE_APPEND | LOCK_EX);
+}
+
+/**
+ * Darf PHP hier überhaupt Befehle starten? Viele Shared-Hoster schalten exec()
+ * ab. Unter PHP 7 meldet function_exists() abgeschaltete Funktionen trotzdem
+ * als vorhanden — deshalb zusätzlich disable_functions lesen.
+ */
+function kommentator_deploy_exec_verfuegbar() {
+    if (!function_exists('exec')) {
+        return false;
+    }
+    $aus = array_map('trim', explode(',', strtolower((string) ini_get('disable_functions'))));
+    return !in_array('exec', $aus, true);
 }
 
 /**
@@ -112,40 +145,67 @@ function kommentator_deploy_protokoll($zeile) {
  * nichts tut. HOME wird gesetzt, weil der Webserver-Benutzer oft keines hat.
  */
 function kommentator_deploy_ausfuehren($verzeichnis, $zweig) {
-    $ergebnis = array('ok' => false, 'ausgabe' => array(), 'stand' => '');
+    $ergebnis = array('ok' => false, 'ausgabe' => array(), 'stand' => '', 'grund' => '');
+    if (!kommentator_deploy_exec_verfuegbar()) {
+        $ergebnis['grund'] = 'exec';
+        $ergebnis['ausgabe'][] = 'exec() ist auf diesem Server abgeschaltet.';
+        return $ergebnis;
+    }
     if (!is_dir($verzeichnis . '/.git')) {
         $ergebnis['ausgabe'][] = 'Kein Git-Klon: ' . $verzeichnis;
         return $ergebnis;
     }
 
+    // Läuft schon eine Auslieferung, geht dieser Push nicht verloren: Er
+    // hinterlässt eine Marke, und der laufende Durchgang holt danach noch
+    // einmal. Vorher endete er mit 500 — und hatte der erste Lauf schon vor
+    // dem zweiten Push geholt, blieb der Server auf dem älteren Stand.
+    $marke  = dirname($verzeichnis) . '/.kommentator-deploy.nochmal';
     $sperre = @fopen(dirname($verzeichnis) . '/.kommentator-deploy.lock', 'c');
     if ($sperre && !flock($sperre, LOCK_EX | LOCK_NB)) {
-        $ergebnis['ausgabe'][] = 'Eine Auslieferung läuft bereits.';
-        fclose($sperre);
-        return $ergebnis;
+        @touch($marke);
+        // Gerade freigeworden? Dann selbst laufen, statt auf einen Lauf zu
+        // hoffen, der die Marke nicht mehr sieht.
+        if (!flock($sperre, LOCK_EX | LOCK_NB)) {
+            fclose($sperre);
+            $ergebnis['ok'] = true;
+            $ergebnis['nachgeholt'] = true;
+            $ergebnis['ausgabe'][] = 'Läuft bereits — wird im Anschluss nachgeholt.';
+            return $ergebnis;
+        }
     }
 
     $git = 'HOME=' . escapeshellarg($verzeichnis)
          . ' git -c safe.directory=' . escapeshellarg($verzeichnis)
          . ' -C ' . escapeshellarg($verzeichnis);
 
+    // Nur den einen Zweig holen, ohne Tags: `--tags` scheiterte dauerhaft
+    // („would clobber existing tag"), sobald ein Release-Tag einmal versetzt
+    // wurde — und ab dann lief keine Auslieferung mehr.
+    $refspec  = '+refs/heads/' . $zweig . ':refs/remotes/origin/' . $zweig;
     $schritte = array(
-        $git . ' fetch --prune --tags origin 2>&1',
+        $git . ' fetch --prune --no-tags origin ' . escapeshellarg($refspec) . ' 2>&1',
         $git . ' reset --hard ' . escapeshellarg('origin/' . $zweig) . ' 2>&1',
     );
-    $alleOk = true;
-    foreach ($schritte as $befehl) {
-        $zeilen = array();
-        $code = 0;
-        exec($befehl, $zeilen, $code);
-        foreach ($zeilen as $z) {
-            $ergebnis['ausgabe'][] = $z;
+
+    $runden = 0;
+    do {
+        @unlink($marke);
+        $alleOk = true;
+        foreach ($schritte as $befehl) {
+            $zeilen = array();
+            $code = 0;
+            exec($befehl, $zeilen, $code);
+            foreach ($zeilen as $z) {
+                $ergebnis['ausgabe'][] = $z;
+            }
+            if ($code !== 0) {
+                $alleOk = false;
+                break;
+            }
         }
-        if ($code !== 0) {
-            $alleOk = false;
-            break;
-        }
-    }
+        $runden++;
+    } while ($alleOk && file_exists($marke) && $runden < 3);
 
     if ($alleOk) {
         $stand = array();
@@ -153,6 +213,7 @@ function kommentator_deploy_ausfuehren($verzeichnis, $zweig) {
         $ergebnis['stand'] = isset($stand[0]) ? trim($stand[0]) : '';
     }
     $ergebnis['ok'] = $alleOk;
+    $ergebnis['runden'] = $runden;
 
     if ($sperre) {
         flock($sperre, LOCK_UN);
@@ -171,6 +232,12 @@ function kommentator_deploy_behandeln($methode, $ereignis, $signatur, $rumpf, $i
     }
     if (strlen((string) $rumpf) > 5 * 1024 * 1024) {
         return array(413, 'Rumpf zu gross.');
+    }
+    // Kein Geheimwort lesbar: Das ist ein Einrichtungsfehler, keine falsche
+    // Signatur. Mit 401 sah beides gleich aus — meist war nur die Datei für
+    // den PHP-Benutzer nicht lesbar (chmod 600 als anderer Benutzer).
+    if (!is_string($geheim) || $geheim === '') {
+        return array(503, 'Nicht eingerichtet: Geheimwort fehlt oder ist nicht lesbar.');
     }
     if (!kommentator_deploy_signatur_ok($rumpf, $signatur, $geheim)) {
         return array(401, 'Signatur ungueltig.');
@@ -193,6 +260,14 @@ function kommentator_deploy_behandeln($methode, $ereignis, $signatur, $rumpf, $i
         };
     }
     $r = call_user_func($ausfuehren, kommentator_deploy_verzeichnis(), $zweig);
+    if (!empty($r['grund']) && $r['grund'] === 'exec') {
+        kommentator_deploy_protokoll('FEHLER  exec() ist abgeschaltet — Auslieferung per Webhook hier nicht möglich');
+        return array(501, 'Der Server erlaubt keine Befehle (exec).');
+    }
+    if (!empty($r['nachgeholt'])) {
+        kommentator_deploy_protokoll('SPÄTER  ' . $zweig . ' — läuft bereits, wird nachgeholt');
+        return array(202, 'Läuft bereits — wird im Anschluss nachgeholt.');
+    }
     if (empty($r['ok'])) {
         kommentator_deploy_protokoll('FEHLER  ' . implode(' | ', (array) $r['ausgabe']));
         return array(500, 'Auslieferung fehlgeschlagen.');

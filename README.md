@@ -161,8 +161,9 @@ npx playwright install chromium
 npm test              # Werkzeug (Playwright) + Plugin-Logik (PHP)
 ```
 
-138 Akzeptanz-Checks im Browser, 70 Prüfungen der WordPress-Plugin-Logik gegen
-eine Attrappe — beides ohne Installation lauffähig.
+184 Akzeptanz-Checks im Browser, 115 Prüfungen der WordPress-Plugin-Logik gegen
+eine Attrappe und 38 Prüfungen der Auslieferung (`deploy.php`, auch mit echtem
+Git) — alles ohne Installation lauffähig.
 
 ---
 

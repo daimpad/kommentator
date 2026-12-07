@@ -105,7 +105,8 @@ Alle Optionen: [Technische Dokumentation](TECHNISCHE_DOKUMENTATION.md).
 | **Element kommentieren** | Knopf „Element kommentieren“ über den Notizen → Box/Bild anklicken → Text eingeben |
 | **Punkt anheften** | Knopf „Punkt anheften“ über den Notizen → genaue Stelle anklicken → Text eingeben |
 | **Notiz ↔ Markierung** | Klick auf eine Markierung, ein Element-Badge oder eine Notiz hebt beide hervor |
-| **Bearbeiten / Löschen** | Bei den eigenen Notizen über „bearbeiten“ / „löschen“ |
+| **Bearbeiten / Löschen** | Bei den eigenen Notizen über „bearbeiten“ / „löschen“ — auch per Tastatur |
+| **Entwurf verwerfen** | „Abbrechen“, oder zweimal Esc — ein einzelnes Esc warnt nur, damit getippter Text nicht aus Versehen verschwindet |
 | **Notizspalte breiter ziehen** | Am Griff zwischen Text und Notizen ziehen |
 | **Alle Funktionen** | Button **☰ unten rechts** öffnet das Menü |
 | **Herunterladen** | „Kommentare (JSON)“ oder „Notizen (Markdown)“ im Menü |
@@ -282,10 +283,11 @@ location ~ ^/(test|scripts|wordpress|node_modules)/ { deny all; }
 
 **Was dabei passiert:** `deploy.php` prüft die Signatur (`X-Hub-Signature-256`)
 mit `hash_equals` über den rohen Rumpf, und zwar **bevor** es den Inhalt
-überhaupt ansieht. Erst danach folgt `git fetch` + `git reset --hard
-origin/main`. Alles andere wird abgewiesen: falsche Signatur (401), fehlendes
-Geheimwort (401), anderer Zweig oder ein Tag-Push wie `wp-v1.17.0` (202,
-folgenlos), GET statt POST (405). Ein Protokoll landet als
+überhaupt ansieht. Erst danach wird genau der Zweig `main` geholt (ohne Tags) und mit
+`git reset --hard origin/main` ausgeliefert. Alles andere wird abgewiesen:
+falsche Signatur (401), anderer Zweig oder ein Tag-Push wie `wp-v1.17.0` (202,
+folgenlos), GET statt POST (405). Kommt ein Push, während noch ausgeliefert
+wird, geht er nicht verloren: Er wird direkt im Anschluss nachgeholt (202). Ein Protokoll landet als
 `kommentator-deploy.log` neben dem Geheimwort, also außerhalb des Webroots.
 
 > **Der Klon ist eine Auslieferung, kein Arbeitsplatz.** `reset --hard`
@@ -298,9 +300,12 @@ Deliveries*:
 | Antwort | Ursache |
 |---|---|
 | `404` | `.htaccess` sperrt zu viel, oder PHP läuft für diesen Pfad nicht |
-| `401 Signatur ungueltig` | Geheimwort stimmt nicht überein, oder die Datei liegt am falschen Ort |
+| `401 Signatur ungueltig` | Geheimwort in GitHub und auf dem Server stimmen nicht überein |
+| `503 Nicht eingerichtet` | Geheimwort fehlt oder ist für den PHP-Benutzer nicht lesbar — liegt die Datei am richtigen Ort (eine Ebene über dem Klon), und gehört sie dem Benutzer, unter dem PHP läuft? (`chown`/`chgrp` statt nur `chmod 600`) |
+| `501 Der Server erlaubt keine Befehle` | `exec()` ist abgeschaltet (häufig bei Shared Hosting) — dann geht es nur über SSH oder einen Cron-Abgleich |
 | `500 Auslieferung fehlgeschlagen` | Details in `../kommentator-deploy.log` — meist Rechte oder Gits „dubious ownership" (deshalb setzt das Skript `safe.directory`) |
 | `202 Anderer Zweig` | erwartet wird `main`; anderer Zweig via `KOMMENTATOR_DEPLOY_BRANCH` |
+| `202 Läuft bereits` | kein Fehler — die laufende Auslieferung holt diesen Stand gleich mit |
 
 ---
 
