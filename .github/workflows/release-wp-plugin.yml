@@ -25,23 +25,51 @@ on:
 permissions:
   contents: write # nötig, um den Release anzulegen
 
+# Seit 1.17.0 holen sich installierte Plugins neue Fassungen selbst. Ein
+# Release IST damit die Auslieferung an alle Seiten — deshalb:
+#   - von Hand nur aus main (kein Release aus einem Feature-Zweig),
+#   - erst alle Tests, dann bauen,
+#   - Tag genau auf den gebauten Commit (nicht auf den Kopf von main),
+#   - die eingegebene Version wird geprüft, bevor sie irgendwo landet.
 jobs:
   release:
     runs-on: ubuntu-latest
+    if: github.event_name == 'push' || github.ref == 'refs/heads/main'
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Version bestimmen
+      - name: Version bestimmen und prüfen
         id: v
+        env:
+          # Über env statt direkt im Skript: ein ${{ }}-Ausdruck würde als
+          # Shell-Text eingesetzt — eine Eingabe wie `1.0"; rm …` liefe mit.
+          EINGABE: ${{ github.event.inputs.version }}
+          EREIGNIS: ${{ github.event_name }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            VERSION="${{ github.event.inputs.version }}"
+          if [ "$EREIGNIS" = "workflow_dispatch" ]; then
+            VERSION="$EINGABE"
           else
             VERSION="${GITHUB_REF_NAME#wp-v}"   # wp-v1.9.0 -> 1.9.0
           fi
+          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+(\.[0-9]+){1,3}$'; then
+            echo "::error::Ungültige Version: '$VERSION' (erwartet z. B. 1.17.1)"
+            exit 1
+          fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "tag=wp-v$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Node einrichten
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Tests (Werkzeug im Browser, Plugin-Logik, Auslieferung)
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm test
 
       - name: Plugin-ZIP bauen (prüft Version + Asset-Gleichstand)
         run: ./scripts/build-plugin-zip.sh "${{ steps.v.outputs.version }}"
@@ -72,6 +100,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.v.outputs.tag }}
+          # Tag auf genau den Commit, der gebaut und getestet wurde
+          target_commitish: ${{ github.sha }}
           name: WordPress-Plugin ${{ steps.v.outputs.version }}
           body: ${{ steps.notes.outputs.notes }}
           files: dist/kommentare-tool-${{ steps.v.outputs.version }}.zip

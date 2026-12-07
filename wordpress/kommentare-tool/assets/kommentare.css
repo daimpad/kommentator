@@ -295,7 +295,10 @@ mark.kommentare-mark:focus-visible{outline:2px solid var(--k-focus);outline-offs
 .kommentare-margin{font-family:var(--k-ui);font-size:.86rem;color:var(--k-ink)}
 @media(min-width:821px){
   .kommentare-margin{position:sticky;top:5rem;align-self:start;
-    max-height:calc(100vh - 6rem);overflow:auto;padding-right:.15rem}
+    max-height:calc(100vh - 6rem);overflow:auto;
+    /* Luft für Fokusring und Schatten — ein Scroll-Container schneidet alles
+       ab, was über seinen Rand ragt; vorher blieb vom Ring nur ein Strich. */
+    padding:.4rem .55rem .45rem .4rem}
 }
 .kommentare-margin-head{
   text-transform:uppercase;letter-spacing:.09em;font-size:.7rem;font-weight:650;
@@ -356,7 +359,10 @@ mark.kommentare-mark:focus-visible{outline:2px solid var(--k-focus);outline-offs
   transition:border-color .15s,box-shadow .15s;
 }
 .kommentare-compose textarea:focus{
-  outline:none;border-color:var(--k-accent);box-shadow:0 0 0 3px var(--k-accent-soft);
+  /* Fokus über --k-focus, nicht über den Akzent: In einem Theme mit hellem
+     Akzent (z. B. Signal-Grün) läge der Rahmen sonst bei 1,6:1. Ab Werk ist
+     --k-focus der Akzent — dort ändert sich nichts. */
+  outline:none;border-color:var(--k-focus);box-shadow:0 0 0 3px var(--k-accent-soft);
 }
 .kommentare-compose-row{display:flex;gap:.45rem;justify-content:flex-end;margin-top:.65rem}
 
@@ -434,13 +440,30 @@ mark.kommentare-mark:focus-visible{outline:2px solid var(--k-focus);outline-offs
 .kommentare-help-close:hover{background:var(--k-accent-soft);color:var(--k-ink)}
 .kommentare-help-close:focus-visible{outline:2px solid var(--k-focus);outline-offset:2px}
 
+/* ---- Statuszeile: kurze Rückmeldung nach Speichern, Löschen, Laden ----
+   Bewusst nur über opacity ausgeblendet, nie über display/visibility: Eine
+   Live-Region, die beim Ändern des Textes nicht im Barrierefreiheitsbaum
+   steht, sagen manche Vorlesehilfen gar nicht an. */
+.kommentare-status{
+  position:fixed;left:50%;bottom:1.25rem;z-index:var(--k-z-ui);
+  transform:translate(-50%,.5rem);box-sizing:border-box;
+  max-width:min(32rem,calc(100vw - 2rem));
+  padding:.55rem .9rem;border-radius:var(--k-radius-sm);
+  font-family:var(--k-ui);font-size:.86rem;line-height:1.35;text-align:center;
+  background:var(--k-ink);color:var(--k-surface);box-shadow:var(--k-shadow);
+  opacity:0;pointer-events:none;
+  transition:opacity .18s ease,transform .18s ease;
+}
+.kommentare-status:empty{padding:0;box-shadow:none}
+.kommentare-status.is-sichtbar{opacity:1;transform:translate(-50%,0)}
+
 /* ---- Hilfsklassen ---- */
 .kommentare-hidden{display:none!important}
 
 /* Bewegung nur, wenn gewünscht */
 @media(prefers-reduced-motion:reduce){
   .kommentare-btn,.kommentare-note,mark.kommentare-mark,.kommentare-compose textarea,
-  .kommentare-help-close{
+  .kommentare-help-close,.kommentare-status{
     transition:none!important;
   }
   .kommentare-btn:hover,.kommentare-note:hover{transform:none!important}
@@ -450,7 +473,7 @@ mark.kommentare-mark:focus-visible{outline:2px solid var(--k-focus);outline-offs
 @media print{
   .kommentare-fab,.kommentare-panel,.kommentare-compose,.kommentare-help,
   .kommentare-gutter,.kommentare-toolbar,.kommentare-note-actions,
-  .kommentare-mode-toggle,.kommentare-hover{display:none!important}
+  .kommentare-mode-toggle,.kommentare-hover,.kommentare-status{display:none!important}
   /* Schwebende Notizen: das Panel enthält die Notizliste — im Druck als
      normaler Block ans Seitenende setzen (nur die Werkzeugleiste bleibt aus) */
   .kommentare-panel.kommentare-panel-notes{

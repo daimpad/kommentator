@@ -201,9 +201,13 @@ W3C-Ablage: `CssSelector` + Media-`FragmentSelector` (`xywh=percent:rx,ry,0,0`):
 }
 ```
 
-`source` ist die volle Seiten-URL, `sourceTitle` der Seitentitel zum
+`source` ist die Seiten-URL, `sourceTitle` der Seitentitel zum
 Export-Zeitpunkt — so ist beim Einsammeln erkennbar, zu welcher Seite eine
-Datei gehört.
+Datei gehört. Aus der URL fallen Anker und alle Parameter heraus, die nach
+Sitzung, Schlüssel oder Berechtigung aussehen (`_wpnonce`, `token`,
+`password`, `session` …); die Seitenkennung (`page_id`, `p` …) bleibt. Dasselbe
+gilt für Markdown („Quelle:“) und den E-Mail-Text. Der Webhook meldet strenger
+nur Herkunft und Pfad.
 
 ---
 
@@ -442,6 +446,27 @@ Kommentare.init({
 });
 ```
 
+### Statuszeile
+
+Nach Speichern, Ändern, Löschen, Herunterladen und Laden erscheint für ein
+paar Sekunden eine kurze Meldung (`.kommentare-status`, unten mittig). Sie ist
+zugleich `role="status"` — Vorlesehilfen sagen sie an, ohne dass der Fokus
+springt. Ausgeblendet wird sie nur über `opacity`, nie über `display` oder
+`visibility`: Eine Live-Region, die beim Ändern des Textes nicht im
+Barrierefreiheitsbaum steht, sagen manche Vorlesehilfen gar nicht an.
+
+Die Texte heißen `meldung…` (z. B. `meldungGespeichert`,
+`meldungGeladenMehr` mit Platzhalter `{n}`) und lassen sich wie alle anderen
+über `texte` ersetzen.
+
+### Entwürfe
+
+Ein getippter, noch nicht gespeicherter Kommentar wird nicht überschrieben:
+Eine neue Markierung, ein Element- oder Punkt-Klick oder „bearbeiten“ an einer
+anderen Notiz lassen ihn stehen und melden das in der Statuszeile. Esc
+verwirft ihn erst beim zweiten Druck (innerhalb von drei Sekunden), „Abbrechen“
+sofort. „Speichern“ ist gesperrt, solange das Feld leer ist.
+
 ---
 
 ## WordPress-Plugin
@@ -459,8 +484,24 @@ gleich ist; die persönlichen Werte holt der Browser über
 GET /wp-json/kommentare-tool/v1/konfiguration
 ```
 
-Der Endpunkt prüft die Berechtigung erneut (`kommentare_rest_erlaubt`,
-filterbar) und antwortet mit `Cache-Control: no-store, private`. Scheitert der
+Der Endpunkt prüft die Berechtigung erneut und antwortet mit
+`Cache-Control: no-store, private`:
+
+- **Angemeldet** reicht nicht. Das Startskript schickt `?kontext=frontend|admin`
+  und eine eigene Nonce (`X-Kommentare-Zugang`), die nur auf Seiten entsteht,
+  auf denen das Werkzeug tatsächlich lädt — nach allen Einstellungen und
+  Filtern. Dazu muss der jeweilige Bereich (Frontend/Backend) eingeschaltet
+  sein. Eine `wp_rest`-Nonce allein bekommt jede angemeldete Person überall.
+- **Gäste** bekommen nur im Frontend eine Antwort, und nur wenn das Werkzeug
+  offen ausgeliefert wird (Frontend an, „nur angemeldet" aus). Eine Nonce
+  hilft hier nicht — für Gäste ist sie für alle gleich, und eine
+  zwischengespeicherte Seite trüge nach einem Tag eine verfallene. Wer Gäste
+  per `kommentare_should_load` aussperrt, filtert deshalb
+  `kommentare_rest_erlaubt` mit.
+- Im Backend-Kontext gelten die Backend-Werte (`kommentare_build_config(true)`).
+
+Der Filter `kommentare_rest_erlaubt` hat das letzte Wort und bekommt den
+Kontext als zweites Argument. Scheitert der
 Abruf, startet das Werkzeug trotzdem — dann ohne Namen und ohne Sammelstelle,
 also im harmlosen Zustand.
 
@@ -516,7 +557,7 @@ bekommt. Bestehende `functions.php`-Einbindungen wirken unverändert weiter.
 | `kommentare_webhook` | string | Einstellung `webhook` (leer = aus) |
 | `kommentare_webhook_auto` | bool | Einstellung `webhook_auto` (`true`) |
 | `kommentare_webhook_token` | string | Einstellung `webhook_token` (leer) |
-| `kommentare_rest_erlaubt` | bool | ob der Konfigurations-Endpunkt antwortet |
+| `kommentare_rest_erlaubt` | bool, `$kontext` | ob der Konfigurations-Endpunkt antwortet (`frontend` oder `admin`) |
 | `kommentare_admin_ausnahmen` | array | Admin-Seiten ohne Werkzeug (Customizer, Site-Editor, Widgets, Datei-Editoren, eigene Einstellungsseite) |
 | `kommentare_init_config` | array | vollständige init-Optionen (z. B. `texte`) |
 | `kommentare_updates` | bool | `true` — ob nach neuen Fassungen gesucht wird |

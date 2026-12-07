@@ -70,6 +70,7 @@ npm install
 npx playwright install chromium
 npm test          # Werkzeug (Playwright) + Plugin-Logik (PHP)
 npm run test-plugin  # nur die Plugin-Logik
+npm run test-deploy  # nur die Auslieferung (deploy.php)
 ```
 
 Der Test lädt `demo.html`. Die Demo zeigt beim Laden ein **Namens-Modal**; im
@@ -104,7 +105,11 @@ läuft weiter über Pages/`main`. Diese Trennung nicht vermischen.
 - `dist/` ist Build-Ausgabe und liegt in `.gitignore`.
 - **Der Tag-Push scheitert in Agenten-Umgebungen an HTTP 403.** Dann den
   Workflow von Hand auslösen (`workflow_dispatch`, Version eintragen) — der
-  Release-Schritt legt den Tag selbst an, das Ergebnis ist dasselbe.
+  Release-Schritt legt den Tag selbst an, und zwar auf genau den gebauten
+  Commit (`target_commitish`). Von Hand geht das nur aus `main`.
+- **Der Release-Workflow lässt erst `npm test` laufen** (Browser, Plugin,
+  Auslieferung) und baut nur, wenn alles grün ist. Tests nicht umgehen — ein
+  Release erreicht über das Auto-Update sofort alle Seiten.
 - **Installierte Plugins ziehen sich das Update selbst** (`updater.php`, ab
   1.17.0). Der Release ist damit die Auslieferung: Der Anhang muss
   `kommentare-tool-<version>.zip` heißen und an einem `wp-v*`-Tag hängen,

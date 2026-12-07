@@ -65,9 +65,33 @@
 
   function enter() {
     var name = (nameInput && nameInput.value.trim()) || "Gast";
-    if (gate) gate.style.display = "none"; // Modal dauerhaft ausblenden
+    if (gate) {
+      gate.style.display = "none"; // Modal dauerhaft ausblenden
+      gate.removeEventListener("keydown", fokusHalten);
+    }
     start(name);
+    // Der Fokus lag im jetzt versteckten Modal und fiel auf <body>. Er geht
+    // an den Text, um den es hier geht — Vorlesehilfen beginnen dort.
+    var inhalt = document.getElementById("content");
+    if (inhalt) {
+      if (!inhalt.hasAttribute("tabindex")) inhalt.setAttribute("tabindex", "-1");
+      try { inhalt.focus({ preventScroll: true }); } catch (_) { inhalt.focus(); }
+    }
   }
+
+  // Das Modal ist aria-modal — dann darf Tab es auch nicht verlassen. Vorher
+  // lief der Fokus auf „Quelltext" und die Links dahinter.
+  function fokusHalten(e) {
+    if (e.key !== "Tab" || !gate) return;
+    var ziele = Array.prototype.filter.call(
+      gate.querySelectorAll("button, input, a[href], [tabindex]:not([tabindex='-1'])"),
+      function (z) { return !z.disabled && z.offsetParent !== null; });
+    if (!ziele.length) return;
+    var erstes = ziele[0], letztes = ziele[ziele.length - 1];
+    if (e.shiftKey && document.activeElement === erstes) { e.preventDefault(); letztes.focus(); }
+    else if (!e.shiftKey && document.activeElement === letztes) { e.preventDefault(); erstes.focus(); }
+  }
+  if (gate) gate.addEventListener("keydown", fokusHalten);
 
   if (goBtn) goBtn.addEventListener("click", enter);
   if (nameInput) nameInput.addEventListener("keydown", function (e) {

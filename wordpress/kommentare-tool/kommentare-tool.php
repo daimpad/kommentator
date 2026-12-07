@@ -3,7 +3,7 @@
  * Plugin Name:       Kommentare (Textstellen-Annotation)
  * Plugin URI:        https://github.com/daimpad/kommentator
  * Description:        Bindet das statische Kommentar-Werkzeug in Beiträge/Seiten ein: Textstellen markieren, kommentieren, als JSON exportieren und mehrere Exporte zusammenführen. Kein Backend, keine externen Abhängigkeiten.
- * Version:           1.17.0
+ * Version:           1.18.0
  * Requires at least: 5.0
  * Requires PHP:      7.0
  * Author:            daimpad
@@ -29,7 +29,7 @@ if (!defined('ABSPATH')) {
 }
 
 if (!defined('KOMMENTARE_VERSION')) {
-    define('KOMMENTARE_VERSION', '1.17.0');
+    define('KOMMENTARE_VERSION', '1.18.0');
 }
 
 /* Pfad der Hauptdatei — die Update-Anbindung braucht ihn für
@@ -570,8 +570,16 @@ function kommentare_enqueue($is_admin = false) {
     // Ohne Nachladen wäre der Autorname leer — bis dahin „Gast".
     $config['autor'] = 'Gast';
 
-    $endpunkt = esc_url_raw(rest_url('kommentare-tool/v1/konfiguration'));
+    $kontext  = $is_admin ? 'admin' : 'frontend';
+    $endpunkt = esc_url_raw(add_query_arg('kontext', $kontext, rest_url('kommentare-tool/v1/konfiguration')));
     $nonce    = wp_create_nonce('wp_rest');
+    // Eigene Nonce je Kontext: Sie entsteht NUR hier, also nur auf Seiten, auf
+    // denen das Werkzeug tatsächlich lädt — nach allen Einstellungen und
+    // Filtern (kommentare_should_load, Rollen, Ausnahmen). Eine wp_rest-Nonce
+    // bekommt dagegen jede angemeldete Person überall; damit allein gab der
+    // Endpunkt Sammelstelle und Geheimwort auch dort heraus, wo das Werkzeug
+    // für sie gar nicht vorgesehen war.
+    $zugang   = wp_create_nonce('kommentare_konfiguration_' . $kontext);
 
     // Robuster Start:
     // - try/catch, damit ein Fehler nicht das ganze (womöglich von einem
@@ -593,7 +601,8 @@ function kommentare_enqueue($is_admin = false) {
           . 'if(geholt){start();return;}geholt=true;'   // nur ein Abruf, auch bei 'load'
           . 'if(!window.fetch){start();return;}'
           . 'fetch(' . wp_json_encode($endpunkt) . ',{credentials:"same-origin",'
-          . 'headers:{"X-WP-Nonce":' . wp_json_encode($nonce) . '}})'
+          . 'headers:{"X-WP-Nonce":' . wp_json_encode($nonce) . ','
+          . '"X-Kommentare-Zugang":' . wp_json_encode($zugang) . '}})'
           . '.then(function(r){return r.ok?r.json():null;})'
           . '.then(function(p){if(p){for(var k in p){if(Object.prototype.hasOwnProperty.call(p,k))c[k]=p[k];}}})'
           . '["catch"](function(){})'
@@ -619,7 +628,21 @@ function kommentare_rest_registrieren() {
         'methods'             => 'GET',
         'callback'            => 'kommentare_rest_konfiguration',
         'permission_callback' => 'kommentare_rest_erlaubt',
+        'args'                => array(
+            'kontext' => array(
+                'type'    => 'string',
+                'enum'    => array('frontend', 'admin'),
+                'default' => 'frontend',
+            ),
+        ),
     ));
+}
+
+/** Aus welchem Bereich kommt die Anfrage? Alles Unbekannte gilt als Frontend. */
+function kommentare_rest_kontext($request = null) {
+    $kontext = (is_object($request) && method_exists($request, 'get_param'))
+        ? $request->get_param('kontext') : '';
+    return $kontext === 'admin' ? 'admin' : 'frontend';
 }
 add_action('rest_api_init', 'kommentare_rest_registrieren');
 
@@ -629,21 +652,39 @@ add_action('rest_api_init', 'kommentare_rest_registrieren');
  *
  * @return bool
  */
-function kommentare_rest_erlaubt() {
+function kommentare_rest_erlaubt($request = null) {
+    $kontext = kommentare_rest_kontext($request);
+
     if (is_user_logged_in()) {
-        return true;
+        // Angemeldet heißt nicht berechtigt. Antworten nur mit der Nonce, die
+        // ausschließlich auf Seiten mit geladenem Werkzeug entsteht (siehe
+        // kommentare_enqueue) — und nur, wenn der Bereich eingeschaltet ist.
+        // Vorher bekam jede angemeldete Person, auch Abonnent:innen auf
+        // Seiten mit offener Registrierung, Sammelstelle und Geheimwort.
+        $zugang = (is_object($request) && method_exists($request, 'get_header'))
+            ? (string) $request->get_header('x_kommentare_zugang') : '';
+        $erlaubt = $zugang !== ''
+            && wp_verify_nonce($zugang, 'kommentare_konfiguration_' . $kontext)
+            && kommentare_option($kontext === 'admin' ? 'backend' : 'frontend');
+    } else {
+        // Nicht angemeldet: nur im Frontend und nur, wenn das Werkzeug offen
+        // ausgeliefert wird (Frontend an UND „nur angemeldet" aus). Eine
+        // Nonce hilft hier nicht: Für Gäste ist sie für alle gleich, und eine
+        // zwischengespeicherte Seite trüge nach einem Tag eine verfallene.
+        // Wer Gäste per Filter (kommentare_should_load) aussperrt, filtert
+        // kommentare_rest_erlaubt deshalb mit.
+        $erlaubt = $kontext === 'frontend'
+            && kommentare_option('frontend') && !kommentare_option('nur_eingeloggt');
     }
-    // Nicht angemeldet: nur, wenn das Werkzeug überhaupt offen ausgeliefert
-    // wird (Frontend an UND „nur angemeldet" aus).
-    $offen = kommentare_option('frontend') && !kommentare_option('nur_eingeloggt');
-    return (bool) apply_filters('kommentare_rest_erlaubt', (bool) $offen);
+    return (bool) apply_filters('kommentare_rest_erlaubt', (bool) $erlaubt, $kontext);
 }
 
 /**
  * @return WP_REST_Response
  */
-function kommentare_rest_konfiguration() {
-    $config = kommentare_build_config(false);
+function kommentare_rest_konfiguration($request = null) {
+    // Im Backend gelten die Backend-Werte (Filter mit $is_admin).
+    $config = kommentare_build_config(kommentare_rest_kontext($request) === 'admin');
     $raus   = array();
     foreach (kommentare_persoenliche_schluessel() as $schluessel) {
         if (array_key_exists($schluessel, $config)) {
