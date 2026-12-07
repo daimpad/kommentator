@@ -137,6 +137,83 @@ pruef('Quelle: enthaelt kein fest verdrahtetes Geheimwort',
     strpos($quelle, 'KOMMENTATOR_DEPLOY_SECRET') !== false
     && !preg_match('#\$geheim\s*=\s*[\'"][^\'"]{8,}[\'"]#', $quelle));
 
+/* --- Geheimwort und Protokoll nie im Webroot ---------------------------- */
+// Klon in einem Unterordner des Webroots: „eine Ebene höher" ist dann noch
+// im Netz. Die Datei wäre unter https://<domain>/.kommentator-deploy-secret
+// für jeden abrufbar.
+$lage = sys_get_temp_dir() . '/kommentator-lage-' . getmypid();
+@mkdir("$lage/html/klon", 0777, true);
+@mkdir("$lage/html2", 0777, true);
+file_put_contents("$lage/html/.kommentator-deploy-secret", "oeffentlich\n");
+file_put_contents("$lage/.kommentator-deploy-secret", "geschuetzt\n");
+putenv('KOMMENTATOR_DEPLOY_SECRET');
+pruef('Lage: Datei im Webroot wird erkannt',
+    kommentator_deploy_im_webroot("$lage/html/.kommentator-deploy-secret", "$lage/html") === true);
+pruef('Lage: Datei darüber ist nicht im Webroot',
+    kommentator_deploy_im_webroot("$lage/.kommentator-deploy-secret", "$lage/html") === false);
+pruef('Lage: Namensgleicher Nachbarordner zählt nicht (html2 ist nicht html)',
+    kommentator_deploy_im_webroot("$lage/html2/x", "$lage/html") === false);
+pruef('Lage: ohne Webroot (Kommandozeile) keine Sperre',
+    kommentator_deploy_im_webroot("$lage/html/x", '') === false);
+pruef('Geheimwort: Datei im Webroot wird nicht gelesen',
+    kommentator_deploy_geheimnis("$lage/html", "$lage/html/.kommentator-deploy-secret") === '');
+pruef('Geheimwort: Datei außerhalb wird gelesen',
+    kommentator_deploy_geheimnis("$lage/html", "$lage/.kommentator-deploy-secret") === 'geschuetzt');
+pruef('Geheimwort: Lagefehler nennt den Grund',
+    strpos(kommentator_deploy_lagefehler("$lage/html", "$lage/html/.kommentator-deploy-secret"), 'Webroot') !== false);
+pruef('Geheimwort: außerhalb kein Lagefehler',
+    kommentator_deploy_lagefehler("$lage/html", "$lage/.kommentator-deploy-secret") === '');
+putenv('KOMMENTATOR_DEPLOY_SECRET=aus-der-umgebung');
+pruef('Geheimwort: aus der Umgebung ist nie ein Lagefehler',
+    kommentator_deploy_lagefehler("$lage/html", "$lage/html/.kommentator-deploy-secret") === ''
+    && kommentator_deploy_geheimnis("$lage/html", "$lage/html/.kommentator-deploy-secret") === 'aus-der-umgebung');
+putenv('KOMMENTATOR_DEPLOY_SECRET');
+$vorher = is_file($testLog) ? file_get_contents($testLog) : '';
+kommentator_deploy_protokoll('DARF NICHT REIN', dirname($testLog));
+pruef('Protokoll: im Webroot wird nichts geschrieben',
+    (is_file($testLog) ? file_get_contents($testLog) : '') === $vorher);
+
+// Echt über HTTP: PHPs eingebauter Server setzt DOCUMENT_ROOT wie Apache.
+$port = 0;
+$sock = @stream_socket_server('tcp://127.0.0.1:0');
+if ($sock) { $port = (int) substr(strrchr(stream_socket_get_name($sock, false), ':'), 1); fclose($sock); }
+if ($port && function_exists('proc_open')) {
+    copy(__DIR__ . '/../deploy.php', "$lage/html/klon/deploy.php");
+    $abfrage = function ($wurzel) use ($port, $lage) {
+        $env = array('PATH' => getenv('PATH'));   // bewusst ohne KOMMENTATOR_DEPLOY_SECRET
+        $proc = proc_open(array(PHP_BINARY, '-S', "127.0.0.1:$port", '-t', $wurzel),
+            array(array('pipe', 'r'), array('file', '/dev/null', 'w'), array('file', '/dev/null', 'w')), $pipes, null, $env);
+        $pfad = $wurzel === "$lage/html" ? '/klon/deploy.php' : '/deploy.php';
+        $rumpf = json_encode(array('ref' => 'refs/heads/main'));
+        // Beide Male dieselbe Datei ($lage/html/…) mit passender Signatur —
+        // entscheidend ist allein, ob sie im Webroot liegt.
+        $geheim = 'oeffentlich';
+        $ctx = stream_context_create(array('http' => array('method' => 'POST', 'ignore_errors' => true,
+            'header' => "Content-Type: application/json\r\nX-GitHub-Event: push\r\nX-Hub-Signature-256: sha256="
+                . hash_hmac('sha256', $rumpf, $geheim), 'content' => $rumpf)));
+        $antwort = false;
+        for ($i = 0; $i < 50 && $antwort === false; $i++) {
+            usleep(100000);
+            $antwort = @file_get_contents("http://127.0.0.1:$port$pfad", false, $ctx);
+        }
+        $status = isset($http_response_header[0]) ? $http_response_header[0] : '';
+        proc_terminate($proc); proc_close($proc);
+        return array($status, (string) $antwort);
+    };
+    list($status, $text) = $abfrage("$lage/html");
+    pruef('HTTP: Klon im Unterordner -> 503 mit Hinweis aufs Webroot',
+        strpos($status, '503') !== false && strpos($text, 'Webroot') !== false);
+    pruef('HTTP: dabei kein Protokoll im Webroot', !is_file("$lage/html/kommentator-deploy.log"));
+    // Gegenprobe: Klon IST das Webroot -> Datei darüber gilt, Signatur passt,
+    // es geht bis zur Auslieferung (die mangels Git-Klon scheitert: 500).
+    list($status, $text) = $abfrage("$lage/html/klon");
+    pruef('HTTP: Klon als Webroot -> Geheimwort darüber wird angenommen',
+        strpos($status, '500') !== false && strpos($text, 'Auslieferung') !== false);
+} else {
+    echo "(eingebauter PHP-Server nicht verfügbar — HTTP-Proben übersprungen)\n";
+}
+exec('rm -rf ' . escapeshellarg($lage));
+
 /* --- Protokoll, exec(), belegte Sperre ---------------------------------- */
 pruef('Protokoll: landet in der umgelenkten Datei', kommentator_deploy_protokolldatei() === $testLog);
 pruef('Protokoll: Testlauf schreibt dorthin', is_file($testLog) && strpos(file_get_contents($testLog), 'OK') !== false);
