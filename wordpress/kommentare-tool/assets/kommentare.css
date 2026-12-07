@@ -237,6 +237,12 @@
 .kommentare-scope mark.kommentare-mark:hover{background:var(--k-mark-active)}
 .kommentare-scope mark.kommentare-mark.is-active{background:var(--k-mark-active);box-shadow:0 0 0 2px var(--k-mark-edge)}
 .kommentare-scope mark.kommentare-mark:focus-visible{outline:2px solid var(--k-focus);outline-offset:2px}
+/* Überlappende Kommentare: Der innere Teil liegt sichtbar dunkler und mit
+   Unterstrich — vorher sah ein doppelt kommentiertes Wort aus wie jedes
+   andere. Ein Klick trifft den innersten Kommentar. */
+.kommentare-scope mark.kommentare-mark mark.kommentare-mark{
+  background:var(--k-mark-active);box-shadow:inset 0 -2px 0 var(--k-mark-edge);padding:0;
+}
 
 /* ---- Element-/Punkt-Kommentare ---- */
 .kommentare-picking{cursor:crosshair}
@@ -396,6 +402,14 @@
      --k-focus der Akzent — dort ändert sich nichts. */
   outline:none;border-color:var(--k-focus);box-shadow:0 0 0 3px var(--k-accent-soft);
 }
+/* Filter der Randspalte (ab einigen Notizen) */
+.kommentare-filter{
+  box-sizing:border-box;display:block;width:100%;margin:0 0 .6rem;padding:.45rem .6rem;
+  font:inherit;font-size:.84rem;color:var(--k-ink);background:var(--k-surface);
+  border:1px solid var(--k-line-strong);border-radius:var(--k-radius-sm);
+}
+.kommentare-filter:focus-visible{outline:2px solid var(--k-focus);outline-offset:1px}
+.kommentare-filter.kommentare-hidden{display:none!important}
 .kommentare-compose-row{display:flex;gap:.45rem;justify-content:flex-end;margin-top:.65rem}
 /* Welche Stelle gerade kommentiert wird (höchstens drei Zeilen) */
 .kommentare-compose-zitat{

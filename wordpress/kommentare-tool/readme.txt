@@ -4,7 +4,7 @@ Tags: annotation, kommentare, markierung, feedback, review
 Requires at least: 5.0
 Tested up to: 6.8
 Requires PHP: 7.0
-Stable tag: 1.20.0
+Stable tag: 1.21.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -174,6 +174,38 @@ Browser — der Knopf „Per E-Mail senden" öffnet einen lokalen Entwurf, es wi
 serverseitig verschickt.
 
 == Changelog ==
+
+= 1.21.0 =
+Letztes Paket aus der Prüfung: Daten, mehrere Instanzen, Kleinkram.
+
+* Fix: Wer „Gast" heißt (Vorgabe ohne Anmeldung), ist niemand Bestimmtes. Lud
+  man die Datei eines anderen Gasts, galten dessen Notizen als eigene — man
+  konnte sie löschen, und sie landeten im eigenen Export. Eigentum richtet sich
+  jetzt nach einer Kennung der Sitzung (im Export als creator.id); echte Namen
+  erkennen ihre alte Datei weiter am Namen.
+* Fix: Bearbeitungen kamen beim Zusammenführen nie an — bei gleicher id blieb
+  die alte Fassung stehen. Jetzt trägt der Export den Zeitpunkt der
+  Bearbeitung (modified), und die neuere Fassung gewinnt. Die Meldung sagt,
+  wie viele aktualisiert wurden.
+* Import liest mehr gültiges W3C: selector als Objekt oder mit refinedBy,
+  bodyValue, body als Objekt oder Text, creator als Text, AnnotationPage und
+  -Collection. id 7 und "7" sind dieselbe Notiz; ohne id lädt dieselbe Datei
+  nicht doppelt.
+* Fix: Element- und Punktmarker blieben stehen, wenn oberhalb Inhalt
+  nachwuchs (Banner, Bilder).
+* Fix: Zwei Instanzen ineinander störten sich — ein leerer Import der äußeren
+  entfernte die Markierungen der inneren, und zwei Menü-Knöpfe lagen genau
+  übereinander.
+* Fix: Ein Fehler in einem Rückruf der Seite (onCreate u. a.) unterdrückte die
+  Meldung an die Sammelstelle.
+* Fix: Der Ziehgriff der Notizspalte arbeitete bei Schrift von rechts nach
+  links verkehrt herum.
+* Neu: Überlappende Kommentare sind unterscheidbar. Die Randspalte zählt die
+  Notizen und zeigt ab sechs ein Filterfeld.
+* Schneller: Eine Auswahl durchläuft den Text nur noch einmal statt dreimal.
+  Aufbau der Oberfläche in überschaubare Teile zerlegt.
+* Texte: neu sind gast, meldungAktualisiert, filterPlatzhalter und filterAria;
+  herunterladenBtn entfällt (wurde nicht verwendet).
 
 = 1.20.0 =
 Drittes Paket aus der Prüfung: Tastatur und Telefon.

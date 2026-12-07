@@ -126,13 +126,19 @@ Kommentare bleiben im Browser der Sitzung — bis du sie exportierst.
 
 Es gibt **kein Backend**. Teilen läuft asynchron in drei Schritten:
 
-1. **Exportieren:** Jede:r lädt über *Meine Kommentare herunterladen* eine
-   JSON-Datei herunter (Dateiname enthält Namen und Datum).
+1. **Exportieren:** Jede:r lädt über *Kommentare (JSON)* eine JSON-Datei mit
+   den eigenen Kommentaren herunter (Dateiname enthält Namen und Datum).
 2. **Einsammeln:** Die betreibende Person sammelt die JSON-Dateien ein
    (z. B. per E-Mail/Upload).
 3. **Zusammenführen:** Auf derselben Seite über *Kommentare laden* alle Dateien
    auswählen. Die Notizen erscheinen nebeneinander, **dedupliziert nach `id`**,
-   mit den Namen der jeweiligen Autor:innen.
+   mit den Namen der jeweiligen Autor:innen. Kommt eine Notiz in einer
+   **neueren Fassung** (später bearbeitet), gilt der neuere Text — egal in
+   welcher Reihenfolge die Dateien geladen werden.
+
+> **Tipp:** Mit einem echten Namen statt „Gast“ erkennt das Werkzeug die eigene
+> Datei von gestern wieder und lässt sie weiter bearbeiten. Notizen anderer
+> „Gast“-Dateien bleiben fremd — man kann sie lesen, aber nicht ändern.
 
 Damit die Markierungen exakt sitzen, muss der zugrunde liegende **Text
 unverändert** sein. Jede Export-Datei enthält `source` (URL) und `sourceTitle`,
