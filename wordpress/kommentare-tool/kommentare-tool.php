@@ -3,7 +3,7 @@
  * Plugin Name:       Kommentare (Textstellen-Annotation)
  * Plugin URI:        https://github.com/daimpad/kommentator
  * Description:        Bindet das statische Kommentar-Werkzeug in Beiträge/Seiten ein: Textstellen markieren, kommentieren, als JSON exportieren und mehrere Exporte zusammenführen. Kein Backend, keine externen Abhängigkeiten.
- * Version:           1.20.0
+ * Version:           1.21.0
  * Requires at least: 5.0
  * Requires PHP:      7.0
  * Author:            daimpad
@@ -29,7 +29,7 @@ if (!defined('ABSPATH')) {
 }
 
 if (!defined('KOMMENTARE_VERSION')) {
-    define('KOMMENTARE_VERSION', '1.20.0');
+    define('KOMMENTARE_VERSION', '1.21.0');
 }
 
 /* Pfad der Hauptdatei — die Update-Anbindung braucht ihn für

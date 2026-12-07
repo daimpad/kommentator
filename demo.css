@@ -605,7 +605,7 @@ body{
    Spaltenüberschrift keine Linie (Regel 10); die Abschnitte im Menü sind
    nur angedeutet getrennt, also gestrichelt. */
 .kommentare-note,.kommentare-compose,.kommentare-panel,
-.kommentare-help-box,.kommentare-toolbar{border-width:var(--nz-rule-w)}
+.kommentare-help-box,.kommentare-toolbar,.kommentare-filter{border-width:var(--nz-rule-w)}
 .kommentare-margin-head{border-bottom:none}
 .kommentare-panel .kommentare-margin{border-top-width:var(--nz-rule-w);border-top-style:dashed}
 

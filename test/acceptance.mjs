@@ -2058,6 +2058,241 @@ for (const vp of [{ width: 667, height: 375 }, { width: 640, height: 360 }]) {
 
 }
 
+// === Paket 4: Daten, Instanzen, Kleinkram ===============================
+{
+// --- #20: „Gast“ ist niemand Bestimmtes -------------------------------------
+await load();   // Demo: Autor „Gast“
+await selectAndComment("Platzhaltertext", "Meine eigene Notiz");
+const gast = await page.evaluate(() => {
+  const inst = window.instanz;
+  inst.import({ annotations: [{ id: "fremd-1", type: "Annotation", creator: { name: "Gast", id: "urn:uuid:fremde-person" },
+    body: [{ value: "Notiz eines anderen Gasts" }],
+    target: { selector: [{ type: "TextQuoteSelector", exact: "Zeichenposition im Text" }] } }] });
+  const note = inst._notesEl.querySelector('[data-anno-id="fremd-1"]');
+  const exp = JSON.parse(inst.export());
+  const eigene = exp.annotations.find((a) => a.body[0].value === "Meine eigene Notiz");
+  return { knoepfe: note.querySelectorAll(".kommentare-note-actions button").length,
+    imExport: exp.annotations.some((a) => a.id === "fremd-1"),
+    eigeneKennung: eigene && eigene.creator.id === inst._autorId && /^urn:uuid:/.test(inst._autorId),
+    eigeneImExport: !!eigene };
+});
+check("Gast: fremde Gast-Notiz hat kein bearbeiten/löschen", gast.knoepfe === 0);
+check("Gast: fremde Gast-Notiz landet nicht im eigenen Export", !gast.imExport && gast.eigeneImExport);
+check("Gast: Export trägt die Kennung der Sitzung (creator.id)", gast.eigeneKennung);
+const benannt = await page.evaluate(() => {
+  const host = document.createElement("div"); host.innerHTML = "<p>Ein Satz für Anna.</p>";
+  document.querySelector(".wrap").appendChild(host);
+  const inst = window.Kommentare.init({ container: host, autor: "Anna", notes: "floating" });
+  // Alte Datei von Anna ohne Kennung: per Name weiterhin ihre eigene
+  inst.import([{ id: "anna-alt", type: "Annotation", creator: { name: "Anna" }, body: [{ value: "x" }],
+    target: { selector: [{ type: "TextQuoteSelector", exact: "Satz" }] } }]);
+  const r = inst._istMeins(inst.annos.get("anna-alt"));
+  inst.destroy(); host.remove();
+  return r;
+});
+check("Gast: benannte Person erkennt ihre alte Datei weiter am Namen", benannt === true);
+
+// --- #24: Bearbeitungen kommen beim Zusammenführen an ----------------------
+const bearbeitung = await page.evaluate(async () => {
+  const inst = window.instanz;
+  const id = [...inst.annos.values()].find((a) => a.body === "Meine eigene Notiz").id;
+  const alt = inst.export();
+  await new Promise((r) => setTimeout(r, 5));
+  inst.annos.get(id).body = "Meine geänderte Notiz";
+  inst.annos.get(id).modified = new Date().toISOString();
+  const neu = inst.export();
+  const modifiedExportiert = !!JSON.parse(neu).annotations.find((a) => a.id === id).modified;
+  // Zweite Instanz (eine Kollegin) führt beide Fassungen zusammen
+  const host = document.createElement("div"); host.innerHTML = document.getElementById("content").innerHTML;
+  document.querySelector(".wrap").appendChild(host);
+  const k = window.Kommentare.init({ container: host, autor: "Kollegin", notes: "floating" });
+  k.import(alt);
+  const n1 = k.import(neu);
+  const aktualisiert = k._letzterImportAktualisiert;
+  const nachNeu = k.annos.get(id).body;
+  k.import(alt);   // ältere Fassung darf die neuere nicht überschreiben
+  const nachAlt = k.annos.get(id).body;
+  k.destroy(); host.remove();
+  return { modifiedExportiert, n1, aktualisiert, nachNeu, nachAlt };
+});
+check("Import: modified wird exportiert", bearbeitung.modifiedExportiert);
+check("Import: neuere Fassung ersetzt den Text", bearbeitung.nachNeu === "Meine geänderte Notiz" && bearbeitung.aktualisiert === 1 && bearbeitung.n1 === 0);
+check("Import: ältere Fassung überschreibt die neuere nicht", bearbeitung.nachAlt === "Meine geänderte Notiz");
+
+// --- #25: gültige W3C-Varianten -------------------------------------------
+const w3c = await page.evaluate(() => {
+  const host = document.createElement("div");
+  host.innerHTML = "<p>Alpha Beta Gamma Delta Epsilon.</p>";
+  document.querySelector(".wrap").appendChild(host);
+  const inst = window.Kommentare.init({ container: host, autor: "W", notes: "floating" });
+  const tq = (exact) => ({ type: "TextQuoteSelector", exact });
+  const r = {};
+  r.selektorObjekt = inst.import([{ id: "v1", type: "Annotation", body: { type: "TextualBody", value: "Objekt-Body" }, target: { source: "x", selector: tq("Alpha") } }]);
+  r.bodyValue = inst.import([{ id: "v2", type: "Annotation", bodyValue: "Nur bodyValue", target: { selector: [tq("Beta")] } }]);
+  r.refinedBy = inst.import([{ id: "v3", type: "Annotation", body: "Text-Body", target: { selector: { type: "CssSelector", value: ":scope > p:nth-of-type(1)", refinedBy: tq("Alpha Beta") } } }]);
+  r.creatorText = inst.import([{ id: "v4", type: "Annotation", creator: "Ida", body: [{ value: "c" }], target: [{ selector: [tq("Gamma")] }] }]);
+  r.zahl = inst.import([{ id: 7, type: "Annotation", body: [{ value: "Zahl" }], target: { selector: [tq("Delta")] } }]);
+  r.zahlAlsText = inst.import([{ id: "7", type: "Annotation", body: [{ value: "Zahl" }], target: { selector: [tq("Delta")] } }]);
+  r.page = inst.import({ type: "AnnotationPage", items: [{ id: "v5", type: "Annotation", body: [{ value: "Page" }], target: { selector: [tq("Epsilon")] } }] });
+  r.collection = inst.import({ type: "AnnotationCollection", first: { items: [{ id: "v6", type: "Annotation", body: [{ value: "Coll" }], target: { selector: [tq("Gamma Delta")] } }] } });
+  r.einzeln = inst.import({ id: "v7", type: "Annotation", body: [{ value: "Einzeln" }], target: { selector: [tq("Beta Gamma")] } });
+  const ohneId = { type: "Annotation", body: [{ value: "Ohne id" }], target: { selector: [tq("Delta Epsilon")] } };
+  r.ohneId1 = inst.import([ohneId]); r.ohneId2 = inst.import([ohneId]);
+  const g = (id) => inst.annos.get(id) || {};
+  r.texte = [g("v1").body, g("v2").body, g("v3").kind, g("v3").fingerprint, g("v4").author, g("v1").quote];
+  r.marken = host.querySelectorAll("mark.kommentare-mark").length;
+  inst.destroy(); host.remove();
+  return r;
+});
+check("W3C: selector als Objekt, body als Objekt", w3c.selektorObjekt === 1 && w3c.texte[0] === "Objekt-Body" && w3c.texte[5] === "Alpha");
+check("W3C: bodyValue", w3c.bodyValue === 1 && w3c.texte[1] === "Nur bodyValue");
+check("W3C: CssSelector mit refinedBy", w3c.refinedBy === 1 && w3c.texte[2] === "element" && w3c.texte[3] === "Alpha Beta");
+check("W3C: creator als Text, target als Liste", w3c.creatorText === 1 && w3c.texte[4] === "Ida");
+check("W3C: id 7 und \"7\" sind dieselbe Notiz", w3c.zahl === 1 && w3c.zahlAlsText === 0);
+check("W3C: AnnotationPage, AnnotationCollection, einzelne Annotation", w3c.page === 1 && w3c.collection === 1 && w3c.einzeln === 1);
+check("W3C: ohne id nicht doppelt", w3c.ohneId1 === 1 && w3c.ohneId2 === 0);
+
+// --- #26: Inhalt oberhalb wächst -> Marker wandern mit -------------------
+const wachsen = await page.evaluate(async () => {
+  const inst = window.instanz;
+  const ziel = document.querySelectorAll("#content p")[2];
+  inst._selectElement(ziel); inst._composeText.value = "Element"; inst._saveComment();
+  const marker = () => document.querySelector(".kommentare-el-mark:last-of-type");
+  const banner = document.createElement("div"); banner.style.height = "180px"; banner.textContent = "Banner";
+  document.body.insertBefore(banner, document.body.firstChild);
+  await new Promise((r) => setTimeout(r, 120));
+  const a = ziel.getBoundingClientRect(), m = [...document.querySelectorAll(".kommentare-el-mark")].pop().getBoundingClientRect();
+  banner.remove();
+  await new Promise((r) => setTimeout(r, 120));
+  return Math.abs(a.top - m.top);
+});
+check("Marker: wachsen oberhalb des Containers wandert mit", wachsen < 2);
+
+// --- #27: verschachtelte Instanzen ----------------------------------------
+const verschachtelt = await page.evaluate(() => {
+  const host = document.createElement("div");
+  host.innerHTML = '<p>Außen ein Satz.</p><div id="innen"><p>Innen ein anderer Satz.</p></div>';
+  document.querySelector(".wrap").appendChild(host);
+  const aussen = window.Kommentare.init({ container: host, autor: "A", notes: "floating", toolbarMode: "floating" });
+  const innen = window.Kommentare.init({ container: host.querySelector("#innen"), autor: "I", notes: "floating", toolbarMode: "floating" });
+  innen.import([{ id: "i1", type: "Annotation", body: [{ value: "innen" }], target: { selector: [{ type: "TextQuoteSelector", exact: "anderer" }] } }]);
+  aussen.import([]);   // leerer Import der äußeren
+  const innenMarken = host.querySelectorAll("#innen mark.kommentare-mark").length;
+  // Auswahl im inneren Container: nur die innere Instanz öffnet ein Feld
+  const t = host.querySelector("#innen p").lastChild;
+  const r = document.createRange(); r.setStart(t, 1); r.setEnd(t, 6);
+  getSelection().removeAllRanges(); getSelection().addRange(r);
+  host.querySelector("#innen").dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+  const res = { innenMarken, innenOffen: !!innen.pending, aussenOffen: !!aussen.pending };
+  innen._closeCompose(); aussen._closeCompose();
+  // Dasselbe per Tastatur: Hier kommt die äußere Instanz zuerst dran
+  // (ihr Listener am Dokument hängt früher) — sie muss die Auswahl lassen.
+  const t2 = host.querySelector("#innen p").lastChild;   // nach normalize() ein neuer Knoten
+  const r2 = document.createRange(); r2.setStart(t2, 1); r2.setEnd(t2, 6);
+  getSelection().removeAllRanges(); getSelection().addRange(r2);
+  document.dispatchEvent(new KeyboardEvent("keyup", { key: "Shift", bubbles: true }));
+  res.tasteInnen = !!innen.pending; res.tasteAussen = !!aussen.pending;
+  innen._closeCompose(); aussen._closeCompose();
+  const f = [...document.querySelectorAll(".kommentare-fab")].map((e) => e.getBoundingClientRect().top);
+  res.fabsGetrennt = new Set(f.map(Math.round)).size === f.length;
+  innen.destroy(); aussen.destroy(); host.remove();
+  return res;
+});
+check("Instanzen: leerer Import außen lässt innere Markierungen stehen", verschachtelt.innenMarken === 1);
+check("Instanzen: Auswahl innen öffnet nur das innere Feld", verschachtelt.innenOffen && !verschachtelt.aussenOffen);
+check("Instanzen: auch per Tastatur nur die innere", verschachtelt.tasteInnen && !verschachtelt.tasteAussen);
+check("Instanzen: Menü-Knöpfe liegen nicht übereinander", verschachtelt.fabsGetrennt);
+
+// --- #30: Kleinkram -----------------------------------------------------------
+// Fehler in onCreate unterdrückt die Meldung an die Sammelstelle nicht mehr
+const rueckruf = await page.evaluate(async () => {
+  const host = document.createElement("div"); host.innerHTML = "<p>Ein Satz mit Fehler.</p>";
+  document.querySelector(".wrap").appendChild(host);
+  let fehlerGesehen = false;
+  const alt = window.onerror;
+  window.onerror = () => { fehlerGesehen = true; return true; };
+  const inst = window.Kommentare.init({ container: host, autor: "R", notes: "floating",
+    webhook: "https://sammel.test/hook", onCreate: () => { throw new Error("kaputt"); } });
+  let gemeldet = 0;
+  inst._webhookAuto = function () { gemeldet++; };
+  inst._selectElement(host.querySelector("p")); inst._composeText.value = "x"; inst._saveComment();
+  await new Promise((r) => setTimeout(r, 30));
+  window.onerror = alt;
+  const r = { gemeldet, fehlerGesehen, gespeichert: inst.annos.size === 1 };
+  inst.destroy(); host.remove();
+  return r;
+});
+check("Rückruf: Fehler in onCreate stoppt Speichern und Meldung nicht", rueckruf.gemeldet === 1 && rueckruf.gespeichert);
+check("Rückruf: der Fehler bleibt sichtbar (window.onerror)", rueckruf.fehlerGesehen);
+
+// Ziehgriff bei rechts-nach-links: die Pfeiltaste zur Spalte hin verbreitert
+const rtl = await page.evaluate(() => {
+  const wrap = document.createElement("div"); wrap.dir = "rtl";
+  wrap.innerHTML = '<div id="rtl-c"><p>نص تجريبي للتعليق.</p></div>';
+  document.querySelector(".wrap").appendChild(wrap);
+  const inst = window.Kommentare.init({ container: "#rtl-c", autor: "R" });
+  const g = inst._gutterEl, vorher = inst._currentNotes();
+  g.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+  const nachher = inst._currentNotes();
+  const spalteLinks = inst._marginEl.getBoundingClientRect().left < inst.container.getBoundingClientRect().left;
+  inst.destroy(); wrap.remove();
+  return { breiter: nachher > vorher, spalteLinks };
+});
+check("RTL: Notizspalte links, Pfeil zu ihr hin macht sie breiter", rtl.spalteLinks && rtl.breiter);
+
+// Überlappende Kommentare sind unterscheidbar
+await load();
+const ueberlapp = await page.evaluate(() => {
+  const inst = window.instanz;
+  inst.import([
+    { id: "o1", type: "Annotation", creator: { name: "X" }, body: [{ value: "lang" }], target: { selector: [{ type: "TextQuoteSelector", exact: "Zeichenposition im Text" }] } },
+    { id: "o2", type: "Annotation", creator: { name: "Y" }, body: [{ value: "kurz" }], target: { selector: [{ type: "TextQuoteSelector", exact: "position" }] } }]);
+  const innen = document.querySelector('mark.kommentare-mark mark.kommentare-mark');
+  const aussen = innen && innen.parentElement.closest("mark.kommentare-mark");
+  return innen ? { verschieden: getComputedStyle(innen).backgroundColor !== getComputedStyle(aussen).backgroundColor,
+    klickInnen: innen.dataset.annoId } : null;
+});
+check("Überlappung: innerer Teil sieht anders aus", ueberlapp && ueberlapp.verschieden);
+
+// Viele Notizen: Zähler im Kopf und Filter
+const filter = await page.evaluate(() => {
+  const inst = window.instanz;
+  const worte = ["Dieser", "Absatz", "Markier", "Satz", "speichere"];
+  inst.import(worte.map((w, i) => ({ id: "f" + i, type: "Annotation", creator: { name: "F" }, body: [{ value: "Filterprobe " + w }],
+    target: { selector: [{ type: "TextQuoteSelector", exact: w }] } })));
+  const f = inst._filterEl, kopf = inst._marginHeadEl;
+  const sichtbar = !f.classList.contains("kommentare-hidden");
+  const kopfVorher = kopf.textContent;
+  f.value = "Markier"; f.dispatchEvent(new Event("input"));
+  const gezeigt = [...inst._notesEl.querySelectorAll(".kommentare-note[data-anno-id]")].filter((n) => !n.classList.contains("kommentare-hidden")).length;
+  const kopfGefiltert = kopf.textContent;
+  inst._render();
+  const bleibt = [...inst._notesEl.querySelectorAll(".kommentare-note[data-anno-id]")].filter((n) => !n.classList.contains("kommentare-hidden")).length;
+  f.value = ""; f.dispatchEvent(new Event("input"));
+  return { sichtbar, kopfVorher, gezeigt, kopfGefiltert, bleibt, label: f.getAttribute("aria-label"), n: inst.annos.size };
+});
+check("Filter: erscheint ab sechs Notizen, mit Namen", filter.sichtbar && /filtern/.test(filter.label));
+check("Filter: Kopf zählt die Notizen", filter.kopfVorher === "Notizen (" + filter.n + ")");
+check("Filter: filtert und zählt mit, auch nach Neuaufbau",
+  filter.gezeigt === 1 && filter.kopfGefiltert === "Notizen (1/" + filter.n + ")" && filter.bleibt === 1);
+
+// --- #29: eine Auswahl durchläuft den Baum nur einmal --------------------
+const durchlaeufe = await page.evaluate(() => {
+  const inst = window.instanz, echt = inst._textNodes;
+  let n = 0;
+  inst._textNodes = function (r) { n++; return echt.call(this, r); };
+  const w = document.createTreeWalker(document.getElementById("content"), NodeFilter.SHOW_TEXT);
+  let t; while ((t = w.nextNode()) && t.nodeValue.trim().length < 8) {}
+  const r = document.createRange(); r.setStart(t, 0); r.setEnd(t, 6);
+  getSelection().removeAllRanges(); getSelection().addRange(r);
+  inst._auswahlLesen();
+  inst._textNodes = echt;
+  getSelection().removeAllRanges();
+  return n;
+});
+check("Auswahl: ein Baumdurchlauf statt drei", durchlaeufe === 1);
+}
+
 // === Landingpage ==========================================================
 
 // --- Esc schließt das selbst geöffnete Modal, ohne zu starten ------------

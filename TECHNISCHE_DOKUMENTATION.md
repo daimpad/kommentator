@@ -60,7 +60,7 @@ Grundprinzipien: **kein Build**, kein Bundler, **keine externen Abhängigkeiten*
 | `themeToggle` | Boolean | Hell-/Dunkel-Umschalter (Standard: `false`) |
 | `theme` | String | Anfangs-Theme: `'auto'` (Standard), `'light'`, `'dark'` |
 | `texte` | Object | überschreibt einzelne UI-Texte (i18n) |
-| `onCreate(anno)` | Funktion | nach dem Anlegen (W3C-Annotation) |
+| `onCreate(anno)` | Funktion | nach dem Anlegen (W3C-Annotation). Wirft ein Rückruf, läuft das Werkzeug weiter (auch die Meldung an die Sammelstelle); der Fehler wird asynchron neu geworfen und bleibt so in Konsole und `window.onerror` sichtbar |
 | `onUpdate(anno)` | Funktion | nach dem Bearbeiten |
 | `onDelete(id)` | Funktion | nach dem Löschen |
 | `onChange(annos)` | Funktion | nach jeder Änderung (z. B. um extern zu speichern) |
@@ -80,7 +80,21 @@ Grundprinzipien: **kein Build**, kein Bundler, **keine externen Abhängigkeiten*
 
 Mehrere Instanzen auf einer Seite stören sich nicht (instanz-lokaler Zustand,
 gescopte DOM-Abfragen); zwei Instanzen auf **demselben** Container werden mit
-einer Fehlermeldung abgelehnt.
+einer Fehlermeldung abgelehnt. Auch **verschachtelt** (ein Container im
+anderen) bleiben sie getrennt: Jede Markierung trägt
+`data-kommentare-instanz`, und jede Instanz fasst nur ihre eigenen an. Eine
+Auswahl ganz im inneren Container gehört der inneren Instanz. Ein zweiter
+schwebender Menü-Knopf rückt eine Stufe höher, statt den ersten zu verdecken.
+
+Die Element- und Punktmarker folgen auch Inhalt, der **oberhalb** des
+Containers wächst (Banner, nachladende Bilder): Neben dem Container beobachtet
+ein `ResizeObserver` das ganze Dokument.
+
+Die Randspalte zählt die Notizen im Kopf („Notizen (12)“) und zeigt ab sechs
+Notizen ein Filterfeld (`kommentare-filter`, Texte `filterPlatzhalter`,
+`filterAria`); gefiltert wird nach Kommentar, Zitat und Name, der Kopf zählt
+mit („Notizen (3/12)“). Bei Schrift von rechts nach links (`dir="rtl"`) steht
+die Spalte links; Ziehgriff und Pfeiltasten richten sich danach.
 
 **Fokusführung:** Das Eingabe-Popover gibt den Fokus beim Schließen wieder ab —
 nach dem Speichern auf die erzeugte Markierung, sonst schlicht weg. Ein Fokus,
@@ -135,6 +149,43 @@ Jede Annotation ist nah an **W3C Web Annotation**:
 Markierungen funktionieren **knotenübergreifend** (über mehrere Absätze und
 verschachtelte Elemente hinweg). Voraussetzung für exakte Wiederverankerung: der
 Ausgangstext bleibt zwischen den Runden unverändert.
+
+Überlappen sich zwei Kommentare, ist der gemeinsame Teil verschachtelt markiert
+und sieht anders aus (`--k-mark-active`, Unterstrich in `--k-mark-edge`); ein
+Klick trifft den innersten Kommentar.
+
+### Einlesen: was erkannt wird
+
+`import()` nimmt die eigene Export-Hülle (`annotations`), eine nackte Liste,
+eine einzelne `Annotation`, eine W3C `AnnotationPage` (`items`) oder
+`AnnotationCollection` (`first.items`). Je Annotation:
+
+| Feld | gelesen als |
+|---|---|
+| `id` | Text — `7` und `"7"` sind dieselbe Notiz. Fehlt sie, wird eine aus dem Inhalt abgeleitet (`inhalt-…`), damit dieselbe Datei nicht doppelt lädt |
+| `target` | Objekt oder Liste (das erste Objekt zählt) |
+| `selector` | Objekt oder Liste; `refinedBy` wird mitgelesen (z. B. `CssSelector` → `TextQuoteSelector`) |
+| `body` | Liste, Objekt oder Text; zusätzlich `bodyValue` |
+| `creator` | Objekt (`name`/`nickname`, `id`), Text oder Liste |
+| `modified` | Zeitpunkt der letzten Bearbeitung |
+
+Ein Objekt ohne `target` und ohne Text wird übergangen.
+
+**Bearbeitungen.** Wer eine Notiz ändert, setzt `modified`, und der Export trägt
+es mit. Kommt beim Einlesen eine Notiz mit bekannter `id`, aber neuerer
+Fassung (`modified`, sonst `created`), übernimmt sie den Text; die Meldung sagt
+„{n} aktualisiert“ (`meldungAktualisiert`). Eine ältere Fassung überschreibt
+nie eine neuere. Löschungen wandern so nicht mit — wer etwas löscht, exportiert
+neu.
+
+### Wem eine Notiz gehört
+
+„bearbeiten“, „löschen“, Export, Markdown und „Alle senden“ betreffen nur
+**eigene** Notizen. Eigen ist, was die Kennung dieser Sitzung trägt
+(`creator.id`, eine zufällige `urn:uuid:…`, nur im Speicher) — oder, bei einem
+echten Namen, denselben Namen (so erkennt man die eigene Datei von gestern
+wieder). Der Vorgabename `gast` („Gast“, wie im Plugin ohne Anmeldung) zählt
+nie als Zuordnung: Zwei Gäste sind zwei Personen.
 
 ### Element-Kommentare (Boxen/Bilder statt Text)
 

@@ -41,6 +41,8 @@
      Pro Instanz über options.texte überschreibbar (mehrsprachige Einbindung). */
   var TEXTE = {
     notizenKopf:        "Notizen",
+    filterPlatzhalter:  "Notizen filtern…",
+    filterAria:         "Notizen nach Text, Zitat oder Name filtern",
     leer:               "Noch keine Kommentare. Markiere eine Textstelle, um zu beginnen.",
     kommentarPlatzhalter:"Kommentar…",
     abbrechen:          "Abbrechen",
@@ -49,7 +51,6 @@
     loeschen:           "löschen",
     ladenBtn:           "Kommentare laden",
     ladenTitel:         "Exportierte Kommentar-Dateien einlesen und zusammenführen",
-    herunterladenBtn:   "Meine Kommentare herunterladen",
     herunterladenJson:  "Kommentare (JSON)",
     herunterladenMd:    "Notizen (Markdown)",
     druckenBtn:         "Als PDF / drucken",
@@ -64,6 +65,9 @@
     titel:              "Kommentar-Tool",
     autorLabel:         "Autor:in:",
     platzhalterName:    "—",
+    // Vorgabename ohne Anmeldung. Wer so heißt, ist niemand Bestimmtes:
+    // Notizen anderer „Gast“-Dateien gelten deshalb nie als eigene.
+    gast:               "Gast",
     einKommentar:       " Kommentar",
     mehrereKommentare:  " Kommentare",
     leseFehler:         "Datei konnte nicht gelesen werden: ",
@@ -75,6 +79,7 @@
     meldungGeladenEins: "1 neuer Kommentar geladen",
     meldungGeladenMehr: "{n} neue Kommentare geladen",
     meldungVorhanden:   "{n} schon vorhanden",
+    meldungAktualisiert:"{n} aktualisiert",
     meldungNichtsNeu:   "Nichts Neues — alle Kommentare waren schon geladen",
     meldungLeer:        "Keine Kommentare in der Datei gefunden",
     meldungHeruntergeladen: "Datei heruntergeladen",
@@ -131,6 +136,9 @@
     aktionWiederhergestellt: "wiederhergestellt"
   };
 
+  // Ab so vielen Notizen erscheint das Filterfeld in der Randspalte.
+  var FILTER_AB = 6;
+
   var idSeed = 0; // fortlaufend, damit gleichzeitig erzeugte Ids eindeutig bleiben
 
   /* Größte Nutzlast einer Sendung an die Sammelstelle. sendBeacon und
@@ -181,6 +189,21 @@
      die Verankerung braucht den exakten Wortlaut. */
   function zitatAnzeige(q) {
     return String(q == null ? "" : q).replace(/\s+/g, " ").trim();
+  }
+
+  // Zufällige UUID (v4), mit crypto wenn vorhanden.
+  function uuid() {
+    var b = [], i;
+    var c = global.crypto || global.msCrypto;
+    if (c && c.getRandomValues) {
+      var a = new Uint8Array(16); c.getRandomValues(a);
+      for (i = 0; i < 16; i++) b.push(a[i]);
+    } else {
+      for (i = 0; i < 16; i++) b.push(Math.floor(Math.random() * 256));
+    }
+    b[6] = (b[6] & 0x0f) | 0x40; b[8] = (b[8] & 0x3f) | 0x80;
+    var h = b.map(function (x) { return (x + 0x100).toString(16).slice(1); }).join("");
+    return h.slice(0, 8) + "-" + h.slice(8, 12) + "-" + h.slice(12, 16) + "-" + h.slice(16, 20) + "-" + h.slice(20);
   }
 
   function newId() {
@@ -281,6 +304,16 @@
 
     this.container = container;
     this.autor = options.autor || "";
+    // Wem eine Notiz gehört, entscheidet zuerst diese Kennung — nicht der
+    // Name. Lud man die Datei eines anderen „Gast“, galten dessen Notizen
+    // sonst als eigene: löschbar und im eigenen Export. Sie lebt nur im
+    // Speicher dieser Sitzung (kein localStorage).
+    this._autorId = "urn:uuid:" + uuid();
+    // Eigene Markierungen tragen diese Kennung. Liegt eine Instanz in der
+    // anderen (verschachtelte Container), räumte die äußere sonst die
+    // Markierungen der inneren mit ab.
+    this._instanzId = newId();
+    this._markSel = 'mark.kommentare-mark[data-kommentare-instanz="' + this._instanzId + '"]';
     this.readOnly = !!options.readOnly;
     this.onCreate = typeof options.onCreate === "function" ? options.onCreate : null;
     this.onUpdate = typeof options.onUpdate === "function" ? options.onUpdate : null;
@@ -364,8 +397,9 @@
   Instanz.prototype = {
 
     /* ---- Layout aufbauen -------------------------------------------- */
+    // Baut die Oberfläche aus sechs Teilen. Jeder Teil merkt sich seine
+    // Elemente selbst (this._…); hier wird nur zusammengesetzt.
     _buildLayout: function () {
-      var T = this.texte;
       var c = this.container;
       // Das in-flow-Layout umschließt den Container mit einem Wrapper. Bei
       // <body> (oder <html>) hieße das, <body> aus dem Dokument auszuhängen —
@@ -381,7 +415,24 @@
       c.classList.add("kommentare-scope");
       if (!floatingNotes) c.classList.add("kommentare-doc");
 
-      // Aktionsleiste
+      this._baueLeiste();
+      this._baueRandspalte();
+      this._baueEingabe();
+      this._baueHilfe();
+      this._platzieren(floatingNotes);
+      this._baueAmRand();
+
+      // Elemente sammeln, die die Theme-Klasse tragen, und Anfangs-Theme setzen
+      var self = this;
+      this._scopeEls = [this.container, this._toolbarEl, this._marginEl, this._composeEl];
+      [this._helpEl, this._fabEl, this._panelEl, this._overlayEl, this._hoverEl, this._statusEl, this._wrapper]
+        .forEach(function (e) { if (e) self._scopeEls.push(e); });
+      this._applyTheme(this._theme);
+    },
+
+    // Aktionsleiste: Titel, Name, Hilfe, Theme, Laden, Downloads, Zähler.
+    _baueLeiste: function () {
+      var T = this.texte;
       var toolbar = el("div", "kommentare-toolbar kommentare-scope");
       var titleEl = el("span", "kommentare-title"); titleEl.textContent = T.titel;
       var whoEl = el("span", "kommentare-who");
@@ -408,28 +459,6 @@
         themeBtn.type = "button";
         actions.appendChild(themeBtn);
       }
-      // Auswahl-Modi umschalten (opt-in). Sitzen NICHT in der Aktionsleiste,
-      // sondern über den Notizen (siehe Randspalte weiter unten).
-      var elementBtn = null;
-      if (this.elements && !this.readOnly) {
-        elementBtn = el("button", "kommentare-btn kommentare-mode-toggle kommentare-el-toggle");
-        elementBtn.type = "button";
-        elementBtn.textContent = T.elementBtn;
-        // Kein abweichendes aria-label: Der vorgelesene Name muss den
-        // sichtbaren enthalten (WCAG 2.5.3), sonst greift Sprachsteuerung
-        // („klicke Element kommentieren") ins Leere. Den Zustand trägt
-        // aria-pressed.
-        elementBtn.setAttribute("aria-pressed", "false");
-      }
-      this._elementBtn = elementBtn;
-      var pointBtn = null;
-      if (this.points && !this.readOnly) {
-        pointBtn = el("button", "kommentare-btn kommentare-mode-toggle kommentare-point-toggle");
-        pointBtn.type = "button";
-        pointBtn.textContent = T.punktBtn;
-        pointBtn.setAttribute("aria-pressed", "false");
-      }
-      this._pointBtn = pointBtn;
 
       var importBtn = el("button", "kommentare-btn");
       importBtn.type = "button";
@@ -479,27 +508,71 @@
         if (emailBtn) emailBtn.classList.add("kommentare-hidden");
         if (sendBtn) sendBtn.classList.add("kommentare-hidden");
       }
+      this._toolbarEl = toolbar;
+      this._titleEl = titleEl;
+      this._countEl = countEl;
       this._helpBtn = helpBtn;
       this._themeBtn = themeBtn;
+      this._importBtn = importBtn;
+      this._exportBtn = exportBtn;
       this._mdBtn = mdBtn;
       this._printBtn = printBtn;
       this._emailBtn = emailBtn;
       this._sendBtn = sendBtn;
+    },
 
-      // Randspalte
+    // Randspalte: Modus-Knöpfe, Kopf (mit Zähler), Filter, Notizliste.
+    _baueRandspalte: function () {
+      var T = this.texte;
       var margin = el("aside", "kommentare-margin kommentare-scope");
-      // Auswahl-Modi über den Notizen
-      if (elementBtn) margin.appendChild(elementBtn);
-      if (pointBtn) margin.appendChild(pointBtn);
+      // Auswahl-Modi (opt-in) — über den Notizen, nicht in der Aktionsleiste.
+      var elementBtn = null;
+      if (this.elements && !this.readOnly) {
+        elementBtn = el("button", "kommentare-btn kommentare-mode-toggle kommentare-el-toggle");
+        elementBtn.type = "button";
+        elementBtn.textContent = T.elementBtn;
+        // Kein abweichendes aria-label: Der vorgelesene Name muss den
+        // sichtbaren enthalten (WCAG 2.5.3), sonst greift Sprachsteuerung
+        // („klicke Element kommentieren") ins Leere. Den Zustand trägt
+        // aria-pressed.
+        elementBtn.setAttribute("aria-pressed", "false");
+        margin.appendChild(elementBtn);
+      }
+      var pointBtn = null;
+      if (this.points && !this.readOnly) {
+        pointBtn = el("button", "kommentare-btn kommentare-mode-toggle kommentare-point-toggle");
+        pointBtn.type = "button";
+        pointBtn.textContent = T.punktBtn;
+        pointBtn.setAttribute("aria-pressed", "false");
+        margin.appendChild(pointBtn);
+      }
       var head = el("div", "kommentare-margin-head"); head.textContent = T.notizenKopf;
+      // Bei vielen Notizen: nach Text, Zitat oder Name filtern (erscheint
+      // erst ab FILTER_AB Notizen — vorher stört es nur).
+      var filter = el("input", "kommentare-filter kommentare-hidden");
+      filter.type = "search";
+      filter.placeholder = T.filterPlatzhalter;
+      filter.setAttribute("aria-label", T.filterAria);
       var notes = el("div", "kommentare-notes");
       notes.setAttribute("role", "list");
       var empty = el("div", "kommentare-empty"); empty.textContent = T.leer;
       margin.appendChild(head);
+      margin.appendChild(filter);
       margin.appendChild(notes);
       margin.appendChild(empty);
+      this._marginEl = margin;
+      this._marginHeadEl = head;
+      this._filterEl = filter;
+      this._notesEl = notes;
+      this._emptyEl = empty;
+      this._elementBtn = elementBtn;
+      this._pointBtn = pointBtn;
+    },
 
-      // Kommentar-Eingabe (Popover, an <body> gehängt)
+    // Kommentar-Eingabe (Popover, später an <body> gehängt) und das
+    // versteckte Datei-Feld für den Import.
+    _baueEingabe: function () {
+      var T = this.texte;
       var compose = el("div", "kommentare-compose kommentare-scope kommentare-hidden");
       compose.setAttribute("role", "dialog");
       compose.setAttribute("aria-label", T.titel);
@@ -520,71 +593,71 @@
       compose.appendChild(textarea);
       compose.appendChild(row);
 
-      // Hilfe-Panel (modal, an <body> gehängt) – erklärt die Bedienung
-      var help = null;
-      if (this.help) {
-        help = el("div", "kommentare-help kommentare-scope kommentare-hidden");
-        help.setAttribute("role", "dialog");
-        help.setAttribute("aria-modal", "true");
-        help.setAttribute("aria-label", T.hilfeTitel);
-        var box = el("div", "kommentare-help-box");
-        var helpClose = el("button", "kommentare-help-close");
-        helpClose.type = "button";
-        helpClose.textContent = "×";
-        helpClose.setAttribute("aria-label", T.hilfeSchliessen);
-        var helpH = el("h2", "kommentare-help-title"); helpH.textContent = T.hilfeTitel;
-        var helpList = el("ol", "kommentare-help-list");
-        var schritte = (T.hilfeSchritte || []).slice();
-        if (this.webhook && T.hilfeSenden) schritte.push(T.hilfeSenden);
-        schritte.forEach(function (s) {
-          var li = el("li");
-          var b = el("b"); b.textContent = s[0];
-          li.appendChild(b);
-          li.appendChild(document.createTextNode(" — " + s[1]));
-          helpList.appendChild(li);
-        });
-        var helpNote = el("p", "kommentare-help-note");
-        // Bei aktiver Meldestelle transparent machen, was die Seite verschickt.
-        helpNote.textContent = (this.webhook && T.hilfeHinweisSenden)
-          ? T.hilfeHinweisSenden + " " + T.hilfeHinweis
-          : T.hilfeHinweis;
-        box.appendChild(helpClose);
-        box.appendChild(helpH);
-        box.appendChild(helpList);
-        box.appendChild(helpNote);
-        help.appendChild(box);
-      }
-      this._helpEl = help;
-      this._helpClose = help ? helpClose : null;
-
-      // verstecktes Datei-Feld für den Import
       var fileIn = el("input");
       fileIn.type = "file";
       fileIn.accept = "application/json,.json";
       fileIn.multiple = true;
       fileIn.className = "kommentare-hidden";
 
-      // Referenzen merken
-      this._toolbarEl = toolbar;
-      this._marginEl = margin;
-      this._notesEl = notes;
-      this._emptyEl = empty;
-      this._countEl = countEl;
-      this._importBtn = importBtn;
-      this._exportBtn = exportBtn;
       this._composeEl = compose;
       this._composeText = textarea;
       this._composeZitat = zitat;
       this._cancelBtn = cancelBtn;
       this._saveBtn = saveBtn;
       this._fileIn = fileIn;
+    },
 
-      // Platzierung
+    // Hilfe-Panel (modal) – erklärt die Bedienung.
+    _baueHilfe: function () {
+      var T = this.texte;
+      this._helpEl = null;
+      this._helpClose = null;
+      if (!this.help) return;
+      var help = el("div", "kommentare-help kommentare-scope kommentare-hidden");
+      help.setAttribute("role", "dialog");
+      help.setAttribute("aria-modal", "true");
+      help.setAttribute("aria-label", T.hilfeTitel);
+      var box = el("div", "kommentare-help-box");
+      var helpClose = el("button", "kommentare-help-close");
+      helpClose.type = "button";
+      helpClose.textContent = "×";
+      helpClose.setAttribute("aria-label", T.hilfeSchliessen);
+      var helpH = el("h2", "kommentare-help-title"); helpH.textContent = T.hilfeTitel;
+      var helpList = el("ol", "kommentare-help-list");
+      var schritte = (T.hilfeSchritte || []).slice();
+      if (this.webhook && T.hilfeSenden) schritte.push(T.hilfeSenden);
+      schritte.forEach(function (s) {
+        var li = el("li");
+        var b = el("b"); b.textContent = s[0];
+        li.appendChild(b);
+        li.appendChild(document.createTextNode(" — " + s[1]));
+        helpList.appendChild(li);
+      });
+      var helpNote = el("p", "kommentare-help-note");
+      // Bei aktiver Meldestelle transparent machen, was die Seite verschickt.
+      helpNote.textContent = (this.webhook && T.hilfeHinweisSenden)
+        ? T.hilfeHinweisSenden + " " + T.hilfeHinweis
+        : T.hilfeHinweis;
+      box.appendChild(helpClose);
+      box.appendChild(helpH);
+      box.appendChild(helpList);
+      box.appendChild(helpNote);
+      help.appendChild(box);
+      help.setAttribute("data-kommentare-ui", "1");
+      this._helpEl = help;
+      this._helpClose = helpClose;
+    },
+
+    // Leiste und Randspalte platzieren: in-flow um den Container, an
+    // vorgegebene Mount-Elemente, oder hinter dem Knopf unten rechts.
+    _platzieren: function (floatingNotes) {
+      var T = this.texte, c = this.container;
+      var toolbar = this._toolbarEl, margin = this._marginEl;
       var autoToolbar = !this._toolbarHost;
       var autoMargin = !this._marginHost;
       // Floating-Menü, sobald toolbarMode floating ODER Notizen schwebend sind
       var floating = (this.toolbarMode === "floating" || floatingNotes) && autoToolbar;
-      if (floating) titleEl.textContent = T.menuTitel;
+      if (floating) this._titleEl.textContent = T.menuTitel;
 
       // Ziehgriff zwischen Dokument und Randspalte (nur in-flow Auto-Layout)
       var gutter = null;
@@ -654,6 +727,14 @@
         fab.setAttribute("aria-controls", panel.id);
         fab.setAttribute("data-kommentare-ui", "1");
         fab.textContent = "☰";
+        // Zweite schwebende Instanz auf der Seite: Knopf und Menü eine Stufe
+        // höher setzen — vorher lagen beide Knöpfe pixelgenau übereinander.
+        var stufe = document.querySelectorAll(".kommentare-fab").length;
+        if (stufe) {
+          fab.style.bottom = "calc(1.2rem + " + (stufe * 4.2) + "rem)";
+          panel.style.bottom = "calc(5.1rem + " + (stufe * 4.2) + "rem)";
+          panel.style.maxHeight = "calc(100vh - 6.3rem - " + (stufe * 4.2) + "rem)";
+        }
         // Knopf VOR dem Panel einhängen: Tab führt dann vom Knopf direkt ins
         // geöffnete Menü. Umgekehrt landete man nach dem Öffnen auf <body>
         // und erreichte das Menü nur rückwärts mit Umschalt+Tab.
@@ -663,16 +744,23 @@
       }
       this._fabEl = fab;
       this._panelEl = panel;
+    },
 
+    // Was frei über der Seite liegt und an <body> hängt: Eingabe, Datei-Feld,
+    // „Kommentieren“-Knopf (Telefon), Statuszeile, Hilfe, Overlay-Ebene.
+    _baueAmRand: function () {
+      var T = this.texte;
+      var compose = this._composeEl, help = this._helpEl;
       compose.setAttribute("data-kommentare-ui", "1");
-      if (help) help.setAttribute("data-kommentare-ui", "1");
       document.body.appendChild(compose);
-      document.body.appendChild(fileIn);
-      this._insertedNodes.push(compose, fileIn);
+      document.body.appendChild(this._fileIn);
+      this._insertedNodes.push(compose, this._fileIn);
 
       // Telefon: Knopf an der Auswahl. Das Feld öffnet erst auf Antippen —
       // vorher öffnete es beim ersten Loslassen mit einem einzigen Wort, und
       // die Ziehgriffe zum Erweitern waren weg.
+      this._auswahlEl = null;
+      this._auswahlKnopf = null;
       if (!this.readOnly) {
         var auswahl = el("div", "kommentare-auswahl kommentare-scope kommentare-hidden");
         auswahl.setAttribute("data-kommentare-ui", "1");
@@ -712,17 +800,6 @@
       }
       this._overlayEl = overlay;
       this._hoverEl = hover;
-
-      // Elemente sammeln, die die Theme-Klasse tragen, und Anfangs-Theme setzen
-      this._scopeEls = [this.container, toolbar, margin, compose];
-      if (help) this._scopeEls.push(help);
-      if (fab) this._scopeEls.push(fab);
-      if (panel) this._scopeEls.push(panel);
-      if (overlay) this._scopeEls.push(overlay);
-      if (hover) this._scopeEls.push(hover);
-      this._scopeEls.push(this._statusEl);
-      if (this._wrapper) this._scopeEls.push(this._wrapper);
-      this._applyTheme(this._theme);
     },
 
     /* ---- Ereignisse verdrahten (instanz-lokal gebunden) -------------- */
@@ -770,12 +847,12 @@
         this._auswahlKnopf.addEventListener("click", this._onKnopfClick);
       }
       this._onContainerClick = function (e) {
-        var m = e.target.closest("mark.kommentare-mark");
+        var m = e.target.closest(self._markSel);
         if (m && self.container.contains(m)) self._focusAnno(m.dataset.annoId);
       };
       this._onContainerKey = function (e) {
         if (e.key !== "Enter" && e.key !== " " && e.key !== "Spacebar") return;
-        var m = e.target.closest && e.target.closest("mark.kommentare-mark");
+        var m = e.target.closest && e.target.closest(self._markSel);
         if (m && self.container.contains(m)) { e.preventDefault(); self._focusAnno(m.dataset.annoId); }
       };
       if (!this.readOnly) {
@@ -789,6 +866,9 @@
       }
       this.container.addEventListener("click", this._onContainerClick);
       this.container.addEventListener("keydown", this._onContainerKey);
+
+      this._onFilter = function () { self._filterAnwenden(); };
+      this._filterEl.addEventListener("input", this._onFilter);
 
       this._onSave = function () { self._saveComment(); };
       this._onCancel = function () { self._closeCompose(); };
@@ -887,7 +967,10 @@
         this._onGutterKey = function (e) {
           if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
           e.preventDefault();
-          self._resizeBy(e.key === "ArrowLeft" ? 24 : -24); // links = breiter
+          // Die Pfeiltaste zur Notizspalte hin macht sie breiter: links bei
+          // links-nach-rechts, rechts bei rechts-nach-links (Spalte links).
+          var breiter = self._rtl() ? "ArrowRight" : "ArrowLeft";
+          self._resizeBy(e.key === breiter ? 24 : -24);
         };
         this._gutterEl.addEventListener("pointerdown", this._onGutterDown);
         this._gutterEl.addEventListener("keydown", this._onGutterKey);
@@ -970,6 +1053,10 @@
         if (global.ResizeObserver) {
           this._ro = new global.ResizeObserver(this._onRepos);
           this._ro.observe(this.container);
+          // Wächst Inhalt OBERHALB des Containers (Banner, nachladendes Bild),
+          // rutscht alles nach unten, ohne dass sich der Container ändert —
+          // die Marker blieben stehen. Das Dokument selbst wird dabei höher.
+          if (document.documentElement !== this.container) this._ro.observe(document.documentElement);
         }
       }
     },
@@ -1252,7 +1339,7 @@
     _annoTop: function (a) {
       var node = null;
       if (a.kind === "element" || a.kind === "point") node = this._resolveElement(a);
-      else node = this.container.querySelector('mark.kommentare-mark[data-anno-id="' + cssEscape(a.id) + '"]');
+      else node = this.container.querySelector(this._markSel + '[data-anno-id="' + cssEscape(a.id) + '"]');
       if (!node) return Number.POSITIVE_INFINITY;
       var r = node.getBoundingClientRect();
       var top = r.top + window.scrollY;
@@ -1288,6 +1375,10 @@
     _currentNotes: function () {
       return this._marginEl ? this._marginEl.getBoundingClientRect().width : 320;
     },
+    _rtl: function () {
+      var e = this._bodyEl || this.container;
+      return !!(e && global.getComputedStyle && global.getComputedStyle(e).direction === "rtl");
+    },
     _resizeBy: function (delta) {
       if (!this._bodyEl) return;
       this._bodyEl.style.setProperty("--k-notes-w", this._clampNotes(this._currentNotes() + delta) + "px");
@@ -1298,9 +1389,11 @@
       var bodyRect = this._bodyEl.getBoundingClientRect();
       try { this._gutterEl.setPointerCapture(e.pointerId); } catch (_) {}
       this._gutterEl.classList.add("is-dragging");
+      var rtl = this._rtl();
       var move = function (ev) {
-        // Notiz-Breite = rechter Rand des Bodys minus Zeigerposition
-        var w = self._clampNotes(bodyRect.right - ev.clientX);
+        // Notiz-Breite = Abstand vom Zeiger zum Rand mit der Notizspalte:
+        // rechts bei links-nach-rechts, links bei rechts-nach-links.
+        var w = self._clampNotes(rtl ? ev.clientX - bodyRect.left : bodyRect.right - ev.clientX);
         self._bodyEl.style.setProperty("--k-notes-w", w + "px");
       };
       var up = function () {
@@ -1315,8 +1408,32 @@
       document.addEventListener("pointercancel", up);
     },
 
+    // Ist das eine eigene Notiz (bearbeiten, löschen, exportieren, senden)?
+    // Erst die Kennung dieser Sitzung; sonst der Name — aber nie der
+    // Vorgabename „Gast“, der niemanden bestimmt.
+    _istMeins: function (a) {
+      if (!a) return false;
+      if (a.authorId && a.authorId === this._autorId) return true;
+      if (this._anonym()) return false;
+      return a.author === this.autor;
+    },
+    _anonym: function () {
+      var n = String(this.autor || "").trim().toLowerCase();
+      return !n || n === String(this.texte.gast || "").toLowerCase() ||
+        n === String(this.texte.platzhalterName || "").toLowerCase();
+    },
+
+    // Rückruf der einbindenden Seite. Wirft er, darf das den Rest nicht
+    // abbrechen — vorher unterdrückte ein Fehler in onCreate den Versand an
+    // die Sammelstelle. Der Fehler wird trotzdem sichtbar (asynchron neu
+    // geworfen, landet in der Konsole und bei window.onerror).
+    _rufe: function (fn, arg) {
+      if (typeof fn !== "function") return;
+      try { fn(arg); }
+      catch (e) { global.setTimeout(function () { throw e; }, 0); }
+    },
     _emitChange: function () {
-      if (this.onChange) this.onChange(this.getAnnotations());
+      if (this.onChange) this._rufe(this.onChange, this.getAnnotations());
     },
 
     /* ---- Hilfe-Panel ------------------------------------------------- */
@@ -1375,7 +1492,7 @@
     },
     setTheme: function (theme) {
       this._applyTheme(theme);
-      if (this.onThemeChange) this.onThemeChange(theme);
+      if (this.onThemeChange) this._rufe(this.onThemeChange, theme);
       return this;
     },
 
@@ -1405,8 +1522,10 @@
     // Der Grenzpunkt kann auch ein ELEMENT-Knoten sein (Dreifachklick, Auswahl
     // über mehrere Absätze) — dann per Dokumentreihenfolge einordnen, statt
     // (wie früher) auf die Gesamtlänge zu verfallen.
-    _globalOffset: function (node, off) {
-      var nodes = this._textNodes(this.container);
+    // nodes: optional schon gesammelte Textknoten — eine Auswahl braucht
+    // Anfang, Ende und Volltext; vorher lief das dreimal über den ganzen Baum.
+    _globalOffset: function (node, off, nodes) {
+      nodes = nodes || this._textNodes(this.container);
       var i, sum = 0;
       // Schnellpfad: Grenzpunkt liegt in einem gezählten Textknoten
       if (node.nodeType === 3) {
@@ -1433,8 +1552,8 @@
       }
       return sum;
     },
-    _plainText: function () {
-      return this._textNodes(this.container).map(function (t) { return t.nodeValue; }).join("");
+    _plainText: function (nodes) {
+      return (nodes || this._textNodes(this.container)).map(function (t) { return t.nodeValue; }).join("");
     },
 
     /* ---- Bereich [start,end) mit <mark> umschließen (knotenübergreifend) */
@@ -1479,8 +1598,10 @@
           // Nur Anzeige, solange das Feld offen ist: kein Tab-Halt, keine
           // Rolle, nicht als Kommentar zählbar (eigene Klasse).
           m = el("mark", "kommentare-vorlaeufig");
+          m.setAttribute("data-kommentare-instanz", this._instanzId);
         } else {
           m = el("mark", "kommentare-mark");
+          m.setAttribute("data-kommentare-instanz", this._instanzId);
           m.dataset.annoId = id;
           m.setAttribute("role", "button");
           m.setAttribute("tabindex", "0");
@@ -1501,7 +1622,7 @@
     // lässt den Rest verwaist zurück.
     _marksOf: function (id) {
       return this.container.querySelectorAll(
-        'mark.kommentare-mark[data-anno-id="' + cssEscape(id) + '"]');
+        this._markSel + '[data-anno-id="' + cssEscape(id) + '"]');
     },
     // <mark>-Elemente auflösen, Inhalt an Ort und Stelle lassen.
     // normalize() NUR auf den betroffenen Elternknoten — dokumentweit würde
@@ -1519,10 +1640,11 @@
       eltern.forEach(function (p) { if (p.isConnected !== false) p.normalize(); });
     },
     _unwrapMarks: function () {
-      this._auspacken(this.container.querySelectorAll("mark.kommentare-mark"));
+      this._auspacken(this.container.querySelectorAll(this._markSel));
     },
     _vorlaeufigWeg: function () {
-      this._auspacken(this.container.querySelectorAll("mark.kommentare-vorlaeufig"));
+      this._auspacken(this.container.querySelectorAll(
+        'mark.kommentare-vorlaeufig[data-kommentare-instanz="' + this._instanzId + '"]'));
     },
 
     // Beste Verankerung finden: exakte Position, sonst per Wortlaut mit
@@ -1623,15 +1745,22 @@
         if (!startDrin) r.setStart(c, 0);
         if (!endeDrin) r.setEnd(c, c.childNodes.length);
       }
+      // Liegt die Auswahl ganz in einem anderen, eingebetteten Container mit
+      // eigener Instanz, ist das deren Sache — sonst öffneten beide ein Feld.
+      var anc = r.commonAncestorContainer;
+      anc = anc.nodeType === 1 ? anc : anc.parentNode;
+      var besitzer = anc && anc.closest && anc.closest("[data-kommentare-aktiv]");
+      if (besitzer && besitzer !== c) return null;
       // Auswahl, die in der Werkzeug-UI beginnt/endet (z. B. Notiz-Panel bei
       // container=body), würde stille Offset-Fehler erzeugen -> abbrechen.
       if (this._inToolUi(r.startContainer) || this._inToolUi(r.endContainer)) return null;
       // Auswahl in Eingabefeldern/Editoren gehört dem Bearbeiten, nicht uns.
       if (this._inEditable(r.startContainer) || this._inEditable(r.endContainer)) return null;
-      var start = this._globalOffset(r.startContainer, r.startOffset);
-      var end = this._globalOffset(r.endContainer, r.endOffset);
+      var knoten = this._textNodes(c);
+      var start = this._globalOffset(r.startContainer, r.startOffset, knoten);
+      var end = this._globalOffset(r.endContainer, r.endOffset, knoten);
       if (start > end) { var tmp = start; start = end; end = tmp; }
-      var full = this._plainText();
+      var full = this._plainText(knoten);
       var raw = full.slice(start, end);
       var quote = raw.trim();
       if (!quote) return null;
@@ -1780,10 +1909,12 @@
         var a = this.annos.get(this._editing);
         if (!val || !a) { this._closeCompose(); return; }
         a.body = val;
+        // Mit Zeitstempel: Beim Zusammenführen gewinnt so die neuere Fassung.
+        a.modified = new Date().toISOString();
         this._closeCompose(a.id);
         this._melde(this.texte.meldungGeaendert);
         this._render();
-        if (this.onUpdate) this.onUpdate(toW3C(a));
+        this._rufe(this.onUpdate, toW3C(a));
         this._webhookAuto(a, this.texte.aktionGeaendert);
         this._emitChange();
         return;
@@ -1796,13 +1927,13 @@
         var eid = newId();
         var eanno = {
           id: eid, kind: "element", css: pe.css, tag: pe.tag, fingerprint: pe.fingerprint,
-          body: val, author: this.autor, created: new Date().toISOString()
+          body: val, author: this.autor, authorId: this._autorId, created: new Date().toISOString()
         };
         this.annos.set(eid, eanno);
         this._closeCompose(eid);
         this._melde(this.texte.meldungGespeichert);
         this._render();
-        if (this.onCreate) this.onCreate(toW3C(eanno));
+        this._rufe(this.onCreate, toW3C(eanno));
         this._webhookAuto(eanno);
         this._emitChange();
         return;
@@ -1815,13 +1946,14 @@
         var pid = newId();
         var panno = {
           id: pid, kind: "point", css: pp.css, tag: pp.tag, fingerprint: pp.fingerprint,
-          rx: pp.rx, ry: pp.ry, body: val, author: this.autor, created: new Date().toISOString()
+          rx: pp.rx, ry: pp.ry, body: val, author: this.autor, authorId: this._autorId,
+          created: new Date().toISOString()
         };
         this.annos.set(pid, panno);
         this._closeCompose(pid);
         this._melde(this.texte.meldungGespeichert);
         this._render();
-        if (this.onCreate) this.onCreate(toW3C(panno));
+        this._rufe(this.onCreate, toW3C(panno));
         this._webhookAuto(panno);
         this._emitChange();
         return;
@@ -1834,7 +1966,7 @@
       var anno = {
         id: id, kind: "text", quote: p.quote, prefix: p.prefix, suffix: p.suffix,
         pos: { start: p.start, end: p.end }, body: val, author: this.autor,
-        created: new Date().toISOString()
+        authorId: this._autorId, created: new Date().toISOString()
       };
       this.annos.set(id, anno);
       this._vorlaeufigWeg();   // vorläufige Anzeige weg, echte Markierung her
@@ -1842,13 +1974,13 @@
       this._closeCompose(id);
       this._melde(this.texte.meldungGespeichert);
       this._render();
-      if (this.onCreate) this.onCreate(toW3C(anno));
+      this._rufe(this.onCreate, toW3C(anno));
       this._webhookAuto(anno);
       this._emitChange();
     },
 
     _startEdit: function (id) {
-      if (this.readOnly || !this.annos.has(id)) return;
+      if (this.readOnly || !this._istMeins(this.annos.get(id))) return;
       if (this._editing !== id && this._entwurfSchuetzen()) return;
       this.pending = null;
       this.pendingEl = null;
@@ -1857,7 +1989,7 @@
       var a = this.annos.get(id);
       var target = a && (a.kind === "element" || a.kind === "point")
         ? this._resolveElement(a)
-        : this.container.querySelector('mark.kommentare-mark[data-anno-id="' + cssEscape(id) + '"]');
+        : this.container.querySelector(this._markSel + '[data-anno-id="' + cssEscape(id) + '"]');
       var rect = target ? target.getBoundingClientRect() : { left: 40, right: 40, top: 80, bottom: 80 };
       this._openCompose(rect);
     },
@@ -1881,7 +2013,7 @@
         note.setAttribute("aria-label",
           (a.author || T.platzhalterName) + ": " +
           String(a.body || "").slice(0, 80) + " — " + T.notizSpringt);
-        var mine = a.author === self.autor;
+        var mine = self._istMeins(a);
         var quoteEl = el("blockquote");
         if (a.kind === "element") note.classList.add("kommentare-note-element");
         else if (a.kind === "point") note.classList.add("kommentare-note-point");
@@ -1951,7 +2083,8 @@
 
       var n = this.annos.size;
       this._countEl.textContent = n + (n === 1 ? T.einKommentar : T.mehrereKommentare);
-      var mineCount = list.filter(function (a) { return a.author === self.autor; }).length;
+      this._filterAnwenden();
+      var mineCount = list.filter(function (a) { return self._istMeins(a); }).length;
       // Downloads eigener Kommentare nur bei vorhandenen eigenen Kommentaren
       var noneMine = mineCount === 0;
       this._exportBtn.disabled = noneMine;
@@ -1961,9 +2094,29 @@
       this._renderOverlays();
     },
 
+    // Filter der Randspalte anwenden; der Kopf zählt mit („Notizen (3/12)“).
+    _filterAnwenden: function () {
+      var self = this, T = this.texte, f = this._filterEl;
+      if (!f) return;
+      var n = this.annos.size;
+      var zeigen = n >= FILTER_AB;
+      f.classList.toggle("kommentare-hidden", !zeigen);
+      if (!zeigen && f.value) f.value = "";
+      var q = zitatAnzeige(f.value).toLowerCase(), sichtbar = 0;
+      this._notesEl.querySelectorAll(".kommentare-note[data-anno-id]").forEach(function (note) {
+        var a = self.annos.get(note.dataset.annoId);
+        var text = a ? (self._zitatVon(a) + " " + a.body + " " + (a.author || "")).toLowerCase() : "";
+        var passt = !q || text.indexOf(q) !== -1;
+        note.classList.toggle("kommentare-hidden", !passt);
+        if (passt) sichtbar++;
+      });
+      this._marginHeadEl.textContent = T.notizenKopf +
+        (n ? " (" + (q ? sichtbar + "/" : "") + n + ")" : "");
+    },
+
     _focusAnno: function (id) {
       var sel = cssEscape(id);
-      this.container.querySelectorAll("mark.kommentare-mark.is-active")
+      this.container.querySelectorAll(this._markSel + ".is-active")
         .forEach(function (e) { e.classList.remove("is-active"); });
       this._marginEl.querySelectorAll(".kommentare-note.is-active")
         .forEach(function (e) { e.classList.remove("is-active"); });
@@ -2004,7 +2157,7 @@
         this._melde(this.texte.meldungGeloescht);
         this._rueckgaengigAnbieten(weg, platz);
       }
-      if (this.onDelete) this.onDelete(id);
+      this._rufe(this.onDelete, id);
       this._webhookAuto(weg, this.texte.aktionGeloescht);
       this._emitChange();
     },
@@ -2064,7 +2217,7 @@
       this._melde(this.texte.meldungWiederhergestellt);
       var note = this._notesEl.querySelector('.kommentare-note[data-anno-id="' + cssEscape(a.id) + '"]');
       if (note) { try { note.focus(); } catch (_) {} }
-      if (this.onCreate) this.onCreate(toW3C(a));
+      this._rufe(this.onCreate, toW3C(a));
       this._webhookAuto(a, this.texte.aktionWiederhergestellt);
       this._emitChange();
     },
@@ -2303,12 +2456,13 @@
       var self = this;
       var T = this.texte;
       var files = Array.prototype.slice.call(e.target.files);
-      var neu = 0, vorhanden = 0, kaputt = [];
+      var neu = 0, vorhanden = 0, aktualisiert = 0, kaputt = [];
       var reads = files.map(function (file) {
         return file.text().then(function (text) {
           try {
             neu += self.import(text);
             vorhanden += self._letzterImportVorhanden || 0;
+            aktualisiert += self._letzterImportAktualisiert || 0;
           } catch (_) { kaputt.push(file.name); }
         });
       });
@@ -2317,9 +2471,10 @@
         var teile = [];
         if (neu === 1) teile.push(T.meldungGeladenEins);
         else if (neu > 1) teile.push(T.meldungGeladenMehr.replace("{n}", neu));
-        if (neu && vorhanden) teile.push(T.meldungVorhanden.replace("{n}", vorhanden));
-        if (!neu && vorhanden) teile.push(T.meldungNichtsNeu);
-        if (!neu && !vorhanden && !kaputt.length) teile.push(T.meldungLeer);
+        if (aktualisiert) teile.push(T.meldungAktualisiert.replace("{n}", aktualisiert));
+        if ((neu || aktualisiert) && vorhanden) teile.push(T.meldungVorhanden.replace("{n}", vorhanden));
+        if (!neu && !aktualisiert && vorhanden) teile.push(T.meldungNichtsNeu);
+        if (!neu && !aktualisiert && !vorhanden && !kaputt.length) teile.push(T.meldungLeer);
         if (kaputt.length) teile.push(T.leseFehler + kaputt.join(", "));
         self._melde(teile.join(" · "));
       });
@@ -2329,7 +2484,7 @@
     export: function () {
       var self = this;
       var mine = Array.from(this.annos.values()).filter(function (a) {
-        return a.author === self.autor;
+        return self._istMeins(a);
       });
       var doc = {
         generator: "kommentar-tool",
@@ -2348,7 +2503,7 @@
       var self = this, T = this.texte;
       // visuelle Reihenfolge; Element-/Punkt-Annos haben kein pos
       var mine = this._sortByTop(Array.from(this.annos.values())
-        .filter(function (a) { return a.author === self.autor; }));
+        .filter(function (a) { return self._istMeins(a); }));
       var title = (global.document && document.title) || "";
       var out = [];
       out.push("# " + T.notizenKopf + (title ? " – " + title : ""));
@@ -2359,16 +2514,7 @@
       out.push("");
       if (!mine.length) out.push("_" + T.keineNotizen + "_");
       mine.forEach(function (a, i) {
-        var head;
-        if (a.kind === "element") {
-          head = "⬚ " + (a.tag || T.elementLabel) +
-            (a.fingerprint ? ": „" + a.fingerprint + "“" : "");
-        } else if (a.kind === "point") {
-          head = "◆ " + T.punktLabel + (a.tag ? " · " + a.tag : "");
-        } else {
-          head = "„" + zitatAnzeige(a.quote) + "“";
-        }
-        out.push("## " + (i + 1) + ". " + head);
+        out.push("## " + (i + 1) + ". " + self._zitatVon(a));
         out.push("");
         out.push(a.body);
         out.push("");
@@ -2386,24 +2532,39 @@
       // aber eine gültige Datei mit unerwartetem Inhalt darf nicht werfen.
       if (typeof data === "string") data = JSON.parse(data);
       if (!data || typeof data !== "object") return 0;
-      var arr = Array.isArray(data) ? data : (data.annotations || []);
-      if (!Array.isArray(arr)) return 0;
-      var added = 0, vorhanden = 0;
+      // Eigene Export-Hülle, nackte Liste, einzelne Annotation oder eine
+      // W3C AnnotationPage/-Collection (items bzw. first.items).
+      var arr = Array.isArray(data) ? data
+        : Array.isArray(data.annotations) ? data.annotations
+        : Array.isArray(data.items) ? data.items
+        : data.first && Array.isArray(data.first.items) ? data.first.items
+        : data.type === "Annotation" ? [data]
+        : [];
+      var added = 0, vorhanden = 0, aktualisiert = 0;
       for (var i = 0; i < arr.length; i++) {
         var a = arr[i] && typeof arr[i] === "object" ? fromW3C(arr[i]) : null;
-        if (a && a.id && !this.annos.has(a.id)) {
+        if (!a || !a.id) continue;
+        var alt = this.annos.get(a.id);
+        if (!alt) {
           this.annos.set(a.id, a);
           added++;
-        } else if (a && a.id) {
+        } else if (stand(a) > stand(alt) && a.body !== alt.body) {
+          // Dieselbe Notiz in neuerer Fassung (bearbeitet): Text übernehmen.
+          // Vorher blieb still die alte stehen.
+          alt.body = a.body;
+          alt.modified = a.modified;
+          aktualisiert++;
+        } else {
           vorhanden++;
         }
       }
       // Für die Rückmeldung beim Laden; der Rückgabewert bleibt die Zahl
       // der neuen Einträge (öffentliche API).
       this._letzterImportVorhanden = vorhanden;
+      this._letzterImportAktualisiert = aktualisiert;
       this._relayout();
       this._render();
-      if (added) this._emitChange();
+      if (added || aktualisiert) this._emitChange();
       return added;
     },
 
@@ -2414,7 +2575,7 @@
       var self = this, T = this.texte;
       if (!this.webhook) return 0;
       var mine = this._sortByTop(Array.from(this.annos.values())
-        .filter(function (a) { return a.author === self.autor; }));
+        .filter(function (a) { return self._istMeins(a); }));
       if (!mine.length) { this._sendFeedback(T.sendenLeer); return 0; }
       var ok = this._webhookSend(mine.map(function (a) {
         return self._webhookEntry(a, T.aktionNeu);
@@ -2487,11 +2648,14 @@
   /* W3C-Konvertierung (Modul-Ebene, zustandslos)                          */
   /* -------------------------------------------------------------------- */
   function toW3C(a) {
+    var creator = { name: a.author };
+    if (a.authorId) creator.id = a.authorId;
     var base = {
       id: a.id, type: "Annotation", created: a.created,
-      creator: { name: a.author },
+      creator: creator,
       body: [{ type: "TextualBody", purpose: "commenting", value: a.body }]
     };
+    if (a.modified) base.modified = a.modified;
     if (a.kind === "element") {
       // W3C CssSelector fürs Element; Fingerprint als TextQuoteSelector-Refinement
       var elSel = [{ type: "CssSelector", value: a.css }];
@@ -2514,19 +2678,51 @@
     }
     return base;
   }
+  // Zeitpunkt der letzten Fassung einer Notiz (ISO-Text, vergleichbar).
+  function stand(a) { return String(a.modified || a.created || ""); }
+
+  /* W3C Web Annotation lesen. Das Datenmodell erlaubt vieles, was andere
+     Werkzeuge auch so schreiben — vorher wurde das still verworfen:
+     target als Liste, selector als einzelnes Objekt oder mit refinedBy
+     verschachtelt, bodyValue statt body, body als Objekt oder Text,
+     creator als Text oder Liste, id als Zahl. */
+  function alsListe(x) { return x == null ? [] : Array.isArray(x) ? x : [x]; }
   function fromW3C(o) {
     try {
-      var sel = (o.target && o.target.selector) || [];
+      // Weder Ziel noch Text: keine Annotation, sondern irgendein Objekt.
+      if (!o.target && o.body == null && o.bodyValue == null) return null;
+      var target = alsListe(o.target).filter(function (t) { return t && typeof t === "object"; })[0] || {};
+      var sel = [];
+      (function sammeln(liste) {
+        alsListe(liste).forEach(function (s) {
+          if (!s || typeof s !== "object") return;
+          sel.push(s);
+          if (s.refinedBy) sammeln(s.refinedBy);
+        });
+      })(target.selector);
       var css = sel.find(function (s) { return s.type === "CssSelector"; });
       var frag = sel.find(function (s) { return s.type === "FragmentSelector"; });
       var q = sel.find(function (s) { return s.type === "TextQuoteSelector"; }) || {};
       var p = sel.find(function (s) { return s.type === "TextPositionSelector"; }) || {};
-      var body = (o.body || []).map(function (b) { return b.value; })
-        .filter(Boolean).join("\n");
+      var teile = [];
+      if (typeof o.bodyValue === "string") teile.push(o.bodyValue);
+      alsListe(o.body).forEach(function (b) {
+        if (typeof b === "string") teile.push(b);
+        else if (b && typeof b.value === "string") teile.push(b.value);
+      });
+      var body = teile.filter(Boolean).join("\n");
+      var urheber = alsListe(o.creator)[0];
+      var name = typeof urheber === "string" ? urheber
+        : urheber && (urheber.name || urheber.nickname) || "?";
+      // Ohne id ließe sich eine Notiz nie wiedererkennen — jede erneute
+      // Datei legte sie doppelt an. Dann eine aus dem Inhalt ableiten.
+      var id = o.id != null && o.id !== "" ? String(o.id) : "inhalt-" + kurzHash(JSON.stringify(o));
       var common = {
-        id: o.id, body: body,
-        author: (o.creator && o.creator.name) || "?", created: o.created || ""
+        id: id, body: body,
+        author: String(name), created: o.created || "",
+        modified: o.modified || ""
       };
+      if (urheber && typeof urheber === "object" && typeof urheber.id === "string") common.authorId = urheber.id;
       function tagOf(value) {
         var segs = String(value || "").split(">");
         var last = segs[segs.length - 1].trim();
@@ -2554,9 +2750,18 @@
       }
       common.kind = "text";
       common.quote = q.exact || ""; common.prefix = q.prefix || ""; common.suffix = q.suffix || "";
-      common.pos = { start: p.start || 0, end: p.end || 0 };
+      common.pos = { start: +p.start || 0, end: +p.end || 0 };
       return common;
     } catch (_) { return null; }
+  }
+  // Kurzer, stabiler Hash (FNV-1a) — nur zum Wiedererkennen, nicht geheim.
+  function kurzHash(t) {
+    var h = 0x811c9dc5;
+    for (var i = 0; i < t.length; i++) {
+      h ^= t.charCodeAt(i);
+      h = (h + ((h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24))) >>> 0;
+    }
+    return h.toString(36);
   }
 
   /* -------------------------------------------------------------------- */
