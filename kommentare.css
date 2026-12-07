@@ -167,7 +167,15 @@
   padding:.22rem .6rem;border-radius:var(--k-radius-pill);
 }
 
-.kommentare-btn{
+/* Schaltflächen, Markierung und Textfeld hängen unter .kommentare-scope: So
+   setzen sie sich auch gegen Theme-Regeln wie „.entry-content button“ oder
+   „.entry-content mark“ durch. Eigenschaften, die das Werkzeug sonst nicht
+   braucht (margin, text-transform, min-height …), werden ausdrücklich
+   zurückgesetzt — sonst erben Knöpfe die Großbuchstaben und Mindesthöhen des
+   Themes. */
+.kommentare-scope .kommentare-btn{
+  box-sizing:border-box;margin:0;width:auto;height:auto;min-width:0;min-height:0;
+  text-transform:none;text-decoration:none;text-shadow:none;box-shadow:none;vertical-align:middle;
   display:inline-flex;align-items:center;gap:.35rem;
   font-family:var(--k-ui);font-size:.83rem;font-weight:550;letter-spacing:-.005em;
   background:var(--k-surface);color:var(--k-ink);
@@ -176,17 +184,17 @@
   cursor:pointer;line-height:1.2;
   transition:background .15s,color .15s,border-color .15s,box-shadow .15s,transform .12s;
 }
-.kommentare-btn:hover{
+.kommentare-scope .kommentare-btn:hover{
   background:var(--k-ink);color:var(--k-surface);border-color:var(--k-ink);
   transform:translateY(-1px);box-shadow:var(--k-shadow);
 }
-.kommentare-btn:active{transform:translateY(0)}
-.kommentare-btn:disabled{opacity:.45;cursor:not-allowed;transform:none;box-shadow:none;
+.kommentare-scope .kommentare-btn:active{transform:translateY(0)}
+.kommentare-scope .kommentare-btn:disabled{opacity:.45;cursor:not-allowed;transform:none;box-shadow:none;
   background:var(--k-surface);color:var(--k-ink);border-color:var(--k-line-strong)}
-.kommentare-btn:focus-visible{outline:2px solid var(--k-focus);outline-offset:2px}
+.kommentare-scope .kommentare-btn:focus-visible{outline:2px solid var(--k-focus);outline-offset:2px}
 
 /* Icon-Buttons (Hilfe, Theme) */
-.kommentare-btn.kommentare-icon{
+.kommentare-scope .kommentare-btn.kommentare-icon{
   padding:.42rem;min-width:2.05rem;justify-content:center;font-size:.95rem;line-height:1;
 }
 
@@ -202,33 +210,33 @@
 
 /* „Alle senden" verlässt als einzige Aktion den Browser (zentrale Sammelstelle)
    und setzt sich deshalb sichtbar von den Downloads darüber ab. */
-.kommentare-send{margin-top:.15rem;border-color:var(--k-line-strong)}
+.kommentare-scope .kommentare-send{margin-top:.15rem;border-color:var(--k-line-strong)}
 .kommentare-send::before{content:"↗";margin-right:.35em;opacity:.7}
 
 /* Primär-Aktionen (Export / Speichern) in Akzentfarbe.
    Die Speichern-Schaltfläche im Popover ist das jeweils letzte Element. */
-.kommentare-btn-primary,
-.kommentare-compose-row .kommentare-btn:last-child{
+.kommentare-scope .kommentare-btn-primary,
+.kommentare-scope .kommentare-compose-row .kommentare-btn:last-child{
   background:var(--k-accent);color:var(--k-accent-ink);border-color:var(--k-accent);
 }
-.kommentare-btn-primary:hover,
-.kommentare-compose-row .kommentare-btn:last-child:hover{
+.kommentare-scope .kommentare-btn-primary:hover,
+.kommentare-scope .kommentare-compose-row .kommentare-btn:last-child:hover{
   filter:brightness(1.08);background:var(--k-accent);color:var(--k-accent-ink);border-color:var(--k-accent);
 }
-.kommentare-btn-primary:disabled{filter:none;opacity:.45;
+.kommentare-scope .kommentare-btn-primary:disabled{filter:none;opacity:.45;
   background:var(--k-surface);color:var(--k-ink);border-color:var(--k-line-strong)}
 
 /* ---- Markierungen im Text ---- */
-mark.kommentare-mark{
+.kommentare-scope mark.kommentare-mark{
   background:var(--k-mark);color:var(--k-mark-ink);
   padding:.08em .14em;border-radius:.35em;
   -webkit-box-decoration-break:clone;box-decoration-break:clone;
   cursor:pointer;
   transition:background .15s,box-shadow .15s;
 }
-mark.kommentare-mark:hover{background:var(--k-mark-active)}
-mark.kommentare-mark.is-active{background:var(--k-mark-active);box-shadow:0 0 0 2px var(--k-mark-edge)}
-mark.kommentare-mark:focus-visible{outline:2px solid var(--k-focus);outline-offset:2px}
+.kommentare-scope mark.kommentare-mark:hover{background:var(--k-mark-active)}
+.kommentare-scope mark.kommentare-mark.is-active{background:var(--k-mark-active);box-shadow:0 0 0 2px var(--k-mark-edge)}
+.kommentare-scope mark.kommentare-mark:focus-visible{outline:2px solid var(--k-focus);outline-offset:2px}
 
 /* ---- Element-/Punkt-Kommentare ---- */
 .kommentare-picking{cursor:crosshair}
@@ -243,7 +251,7 @@ mark.kommentare-mark:focus-visible{outline:2px solid var(--k-focus);outline-offs
 .kommentare-margin>.kommentare-mode-toggle{
   width:100%;justify-content:center;margin-bottom:.5rem;
 }
-.kommentare-mode-toggle.is-active{
+.kommentare-scope .kommentare-mode-toggle.is-active{
   background:var(--k-accent);color:var(--k-accent-ink);border-color:var(--k-accent);
 }
 /* Umriss, der im Element-Modus dem Element unter dem Zeiger folgt */
@@ -288,6 +296,11 @@ mark.kommentare-mark:focus-visible{outline:2px solid var(--k-focus);outline-offs
 }
 .kommentare-point-mark.is-active{box-shadow:0 0 0 4px color-mix(in srgb, var(--k-el) 35%, transparent)}
 .kommentare-point-mark:focus-visible{outline:2px solid var(--k-focus);outline-offset:2px}
+/* Notiz, deren Stelle sich nicht mehr findet: gestrichelt (eine Grenze, die
+   nur noch angedeutet ist) und mit einem Satz dazu — ohne Transparenz, die
+   den Text schwerer lesbar machte. */
+.kommentare-note.kommentare-note-verwaist{border-style:dashed}
+.kommentare-note-hinweis{margin:.2rem 0 .35rem;font-size:.78rem;line-height:1.35;color:var(--k-soft)}
 .kommentare-note-element blockquote,
 .kommentare-note-point blockquote{font-family:var(--k-ui);font-style:normal;font-weight:600}
 
@@ -339,7 +352,7 @@ mark.kommentare-mark:focus-visible{outline:2px solid var(--k-focus);outline-offs
 }
 .kommentare-note-meta>span{font-weight:600;color:var(--k-ink)}
 .kommentare-note-actions{display:flex;gap:.35rem}
-.kommentare-note-meta .kommentare-btn{padding:.22rem .55rem;font-size:.72rem}
+.kommentare-scope .kommentare-note-meta .kommentare-btn{padding:.22rem .55rem;font-size:.72rem}
 .kommentare-empty{
   color:var(--k-soft);font-size:.85rem;line-height:1.55;font-family:var(--k-ui);
   padding:1rem 1.1rem;text-align:center;
@@ -348,17 +361,19 @@ mark.kommentare-mark:focus-visible{outline:2px solid var(--k-focus);outline-offs
 
 /* ---- Kommentar-Eingabe (Popover bei neuer Markierung) ---- */
 .kommentare-compose{
-  position:fixed;z-index:var(--k-z-ui);width:min(24rem,92vw);background:var(--k-surface);
+  box-sizing:border-box;position:fixed;z-index:var(--k-z-ui);width:min(24rem,92vw);background:var(--k-surface);
   border:1px solid var(--k-line);border-radius:var(--k-radius);padding:.85rem;
   box-shadow:var(--k-shadow-lg);font-family:var(--k-ui);
 }
-.kommentare-compose textarea{
+.kommentare-compose.kommentare-scope textarea{
+  box-sizing:border-box;display:block;margin:0;min-height:0;max-width:100%;
+  text-transform:none;letter-spacing:normal;box-shadow:none;
   width:100%;height:5.5rem;font-family:var(--k-serif);font-size:.98rem;line-height:1.5;
   padding:.6rem .7rem;border:1px solid var(--k-line-strong);border-radius:var(--k-radius-sm);
   resize:vertical;color:var(--k-ink);background:var(--k-surface);
   transition:border-color .15s,box-shadow .15s;
 }
-.kommentare-compose textarea:focus{
+.kommentare-compose.kommentare-scope textarea:focus{
   /* Fokus über --k-focus, nicht über den Akzent: In einem Theme mit hellem
      Akzent (z. B. Signal-Grün) läge der Rahmen sonst bei 1,6:1. Ab Werk ist
      --k-focus der Akzent — dort ändert sich nichts. */
@@ -368,6 +383,8 @@ mark.kommentare-mark:focus-visible{outline:2px solid var(--k-focus);outline-offs
 
 /* ---- Floating-Button + Menü (toolbarMode: 'floating') ---- */
 .kommentare-fab{
+  box-sizing:border-box;margin:0;padding:0;min-height:0;min-width:0;
+  text-transform:none;text-shadow:none;
   position:fixed;right:1.2rem;bottom:1.2rem;z-index:var(--k-z-ui);
   width:3.4rem;height:3.4rem;border-radius:50%;
   display:flex;align-items:center;justify-content:center;
@@ -380,7 +397,7 @@ mark.kommentare-mark:focus-visible{outline:2px solid var(--k-focus);outline-offs
 .kommentare-fab:focus-visible{outline:2px solid var(--k-focus);outline-offset:3px}
 
 .kommentare-panel{
-  position:fixed;right:1.2rem;bottom:5.1rem;z-index:var(--k-z-ui);
+  box-sizing:border-box;position:fixed;right:1.2rem;bottom:5.1rem;z-index:var(--k-z-ui);
   width:min(20rem,92vw);
   background:var(--k-surface);border:1px solid var(--k-line);
   border-radius:var(--k-radius);box-shadow:var(--k-shadow-lg);padding:.55rem;
@@ -414,7 +431,7 @@ mark.kommentare-mark:focus-visible{outline:2px solid var(--k-focus);outline-offs
   font-family:var(--k-ui);
 }
 .kommentare-help-box{
-  position:relative;width:min(30rem,100%);max-height:85vh;overflow:auto;
+  box-sizing:border-box;position:relative;width:min(30rem,100%);max-height:85vh;overflow:auto;
   background:var(--k-surface);color:var(--k-ink);
   border:1px solid var(--k-line);border-radius:var(--k-radius);
   box-shadow:var(--k-shadow-lg);padding:1.4rem 1.5rem;
@@ -429,7 +446,8 @@ mark.kommentare-mark:focus-visible{outline:2px solid var(--k-focus);outline-offs
   margin:0;padding:.8rem .9rem;font-size:.82rem;line-height:1.5;color:var(--k-soft);
   background:var(--k-accent-soft);border-radius:var(--k-radius-sm);
 }
-.kommentare-help-close{
+.kommentare-scope .kommentare-help-close{
+  box-sizing:border-box;margin:0;padding:0;min-height:0;min-width:0;text-transform:none;
   position:absolute;top:.7rem;right:.7rem;
   width:2rem;height:2rem;display:flex;align-items:center;justify-content:center;
   font-family:var(--k-ui);font-size:1.3rem;line-height:1;cursor:pointer;
@@ -437,8 +455,8 @@ mark.kommentare-mark:focus-visible{outline:2px solid var(--k-focus);outline-offs
   border:1px solid transparent;border-radius:var(--k-radius-pill);
   transition:background .15s,color .15s;
 }
-.kommentare-help-close:hover{background:var(--k-accent-soft);color:var(--k-ink)}
-.kommentare-help-close:focus-visible{outline:2px solid var(--k-focus);outline-offset:2px}
+.kommentare-scope .kommentare-help-close:hover{background:var(--k-accent-soft);color:var(--k-ink)}
+.kommentare-scope .kommentare-help-close:focus-visible{outline:2px solid var(--k-focus);outline-offset:2px}
 
 /* ---- Statuszeile: kurze Rückmeldung nach Speichern, Löschen, Laden ----
    Bewusst nur über opacity ausgeblendet, nie über display/visibility: Eine
@@ -471,6 +489,16 @@ mark.kommentare-mark:focus-visible{outline:2px solid var(--k-focus);outline-offs
 
 /* Druck / „Als PDF speichern": Bedienelemente aus, Dokument + Notizen sauber */
 @media print{
+  /* Papier ist hell: Im Dunkelmodus stünde sonst helle Schrift auf weißem
+     Blatt (Hintergründe druckt der Browser nicht), Markierungen kämen dunkel.
+     !important, damit auch Theme-Variablen der Seite hier nachgeben. */
+  .kommentare-scope{
+    --k-paper:#ffffff!important;--k-surface:#ffffff!important;
+    --k-ink:#1b1b18!important;--k-soft:#55554d!important;
+    --k-line:#d6d4cb!important;--k-line-strong:#b8b6ac!important;
+    --k-mark:#ffe7a3!important;--k-mark-active:#ffd451!important;
+    --k-mark-edge:#e8b93a!important;--k-mark-ink:#1b1b18!important;
+  }
   .kommentare-fab,.kommentare-panel,.kommentare-compose,.kommentare-help,
   .kommentare-gutter,.kommentare-toolbar,.kommentare-note-actions,
   .kommentare-mode-toggle,.kommentare-hover,.kommentare-status{display:none!important}

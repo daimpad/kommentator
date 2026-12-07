@@ -8,10 +8,19 @@
 # öffentlichen Repository ist das kein Geheimnisverlust — trotzdem gehört es
 # nicht ins Web, und bei einem privaten Klon wäre es einer.
 #
-# Für nginx gibt es kein Gegenstück zu dieser Datei. Dort in den Server-Block:
-#     location ~ /\.git   { deny all; }
+# Wirkt nur mit AllowOverride All (mindestens FileInfo AuthConfig Indexes
+# Options) im <Directory>-Block — sonst ignoriert Apache die Datei still.
+# Probe: https://<domain>/.git/config muss 404 liefern.
+#
+# Nicht hier Basic Auth eintragen: Die Auslieferung (reset --hard) setzt diese
+# Datei zurück. Siehe TUTORIAL.md, Abschnitt 7.
+#
+# Für nginx gibt es kein Gegenstück zu dieser Datei. Dort in den Server-Block,
+# VOR den PHP-Block (der erste passende reguläre Ausdruck gewinnt):
+#     location ^~ /.well-known/ { }
 #     location ~ /\.      { deny all; }
-#     location ~ ^/(test|scripts|wordpress|node_modules)/ { deny all; }
+#     location ~ ^/(test|scripts|wordpress|node_modules|dist)/ { deny all; }
+#     location = /kommentator-deploy.log { deny all; }
 # ============================================================================
 
 # Alles, was mit einem Punkt beginnt: .git, .github, .kommentator-*

@@ -25,7 +25,7 @@ interne Funktionsweise des Kommentar-Werkzeugs.
 | `wordpress/kommentare-tool/updater.php` | Update-Anbindung an die GitHub-Releases |
 | `test/acceptance.mjs` | Headless-Akzeptanztest des Werkzeugs (Playwright) |
 | `test/plugin-einstellungen.php` | Test der Plugin-Logik (Einstellungen, Filter-Vorrang, Update-Anbindung) — ohne WordPress |
-| `test/deploy.php` | Test des Auslieferungs-Endpunkts (Signatur, Ereignis, Zweig) |
+| `test/deploy.php` | Test des Auslieferungs-Endpunkts (Signatur, Ereignis, Zweig, Lage von Geheimwort und Protokoll) |
 | `UEBERBLICK.md` | Was der Kommentator ist, wofür er taugt, für wen |
 
 Grundprinzipien: **kein Build**, kein Bundler, **keine externen Abhängigkeiten**,
@@ -158,11 +158,26 @@ Datenmodell für Element-Annotationen (W3C `CssSelector`):
 ```
 
 Verankerung: zuerst über den container-relativen CSS-Pfad (`:scope > …` bzw.
-`#id > …`); scheitert das (DOM umgebaut), Fallback über den Text-Fingerprint
-(`TextQuoteSelector.exact`) unter gleichartigen Elementen. Die Overlays werden
-bei Scroll/Resize/Layoutänderung neu positioniert (ResizeObserver + gedrosselte
-Listener). Wie bei Text gilt: verlorene Anker verschwinden still, wenn sich die
-Seite zwischen den Runden strukturell ändert.
+`#id > …`) — ein Treffer zählt aber nur, wenn auch der Text-Fingerprint
+(`TextQuoteSelector.exact`) passt (gleich, oder die ersten 20 Zeichen). Der
+Pfad zählt Geschwister; schiebt sich ein Element davor (Cookie-Banner,
+eingeschobener Absatz), träfe er sonst still das Nachbarelement. Passt der
+Fingerprint nicht, sucht der Fallback unter allen gleichartigen Elementen.
+Findet sich keins, gibt es **keine** Stelle statt einer falschen.
+
+Das aufgelöste Element wird beim Zeichnen am Overlay gemerkt; beim Scrollen
+und bei Größenänderungen wird nur neu positioniert (ResizeObserver +
+gedrosselte Listener), nicht neu gesucht. Erst wenn das gemerkte Element nicht
+mehr im Container hängt, wird einmal neu aufgelöst.
+
+Im Element-Modus ist die eigene Textmarkierung (`mark.kommentare-mark`) kein
+Ziel; gewählt wird das Element darum.
+
+**Stelle nicht gefunden.** Findet sich der Anker einer Notiz nicht mehr — Text
+geändert, Element entfernt —, bekommt die Notiz die Klasse
+`kommentare-note-verwaist` (gestrichelter Rahmen), den Hinweis
+`kommentare-note-hinweis` mit dem Text `stelleFehlt` und einen Zusatz im
+`aria-label`. Das gilt für Text-, Element- und Punkt-Notizen.
 
 ### Punkt-Kommentare (an eine bestimmte Stelle „anheften")
 
@@ -421,6 +436,27 @@ Alle Farben, Radien und Schatten liegen als CSS-Variablen auf
 Mit `onThemeChange` lässt sich die restliche Seite mitfärben (so macht es
 `demo.js` über `data-theme` am `<html>`).
 
+### Im fremden Theme
+
+Schaltflächen, Textmarkierung und Eingabefeld hängen unter `.kommentare-scope`
+(`.kommentare-scope .kommentare-btn`, `.kommentare-scope mark.kommentare-mark`,
+`.kommentare-compose.kommentare-scope textarea`). Damit setzen sie sich auch
+gegen Theme-Regeln wie `.entry-content button` oder `.entry-content mark` durch.
+Eigenschaften, die ein Theme gern global setzt und das Werkzeug sonst nicht
+bräuchte — `margin`, `text-transform`, `min-height`, `box-shadow`,
+`text-shadow`, `box-sizing` —, werden dort ausdrücklich zurückgesetzt.
+Eingabe, Menü und Hilfe rechnen mit `box-sizing: border-box` und passen damit
+auch ohne globales `* { box-sizing: border-box }` auf 320 px.
+
+**Wer Klassen statt Variablen überschreibt**, braucht seit Plugin 1.19.0
+dieselbe Spezifität, also z. B. `.kommentare-scope .kommentare-btn { … }`
+statt `.kommentare-btn { … }`. Über die CSS-Variablen ändert sich nichts.
+
+**Druck:** Im Druck gilt immer die helle Palette (`!important` auf den
+Flächen-, Schrift- und Markierungsvariablen) — auch im Dunkelmodus und auch
+gegen Theme-Variablen der Seite. Hintergründe druckt der Browser nicht; helle
+Schrift landete sonst unsichtbar auf weißem Papier.
+
 Wer eine Seite baut, die dem Werkzeug vorgeschaltet ist — ein Anmelde- oder
 Namensdialog etwa —, sollte dort schon umschalten lassen und die Wahl als
 `theme` in `init(...)` geben; sonst sitzt man bis zum Start in einer Ansicht
@@ -576,8 +612,12 @@ npm run sync-plugin-assets
 
 Das Plugin liegt nicht im WordPress-Verzeichnis und meldet neue Fassungen
 deshalb selbst. Es hängt sich in `pre_set_site_transient_update_plugins` (Update
-anbieten) und `plugins_api` (Details-Fenster); der Header `Update URI` hält
-wordpress.org davon ab, den Slug für sich zu beanspruchen.
+anbieten) und `plugins_api` (Details-Fenster). Der Header `Update URI` hält
+wordpress.org davon ab, den Slug für sich zu beanspruchen — **erst ab
+WordPress 5.8**. Für ältere Fassungen (und gegen jeden anderen Filter, der etwas
+einträgt) entfernt `kommentare_update_pruefen` einen Update-Eintrag für dieses
+Plugin, dessen Paket nicht von `https://github.com` kommt. Beim Löschen räumt
+`uninstall.php` den Zwischenspeicher `kommentare_tool_release` mit weg.
 
 | | |
 |---|---|
@@ -623,7 +663,8 @@ Das Skript (`scripts/build-plugin-zip.sh`) bricht ab, wenn
 4. eine übergebene Version nicht zum Plugin-Header passt.
 
 Das ZIP enthält genau einen Ordner `kommentare-tool/` (so erwartet es WordPress)
-mit `kommentare-tool.php`, `readme.txt`, `assets/` und `LICENSE`.
+mit `kommentare-tool.php`, `updater.php`, `uninstall.php`, `readme.txt`,
+`assets/` und `LICENSE`.
 
 ### Release veröffentlichen
 

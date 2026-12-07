@@ -176,6 +176,27 @@ function kommentare_update_eintrag($release) {
 }
 
 /**
+ * Einen Update-Eintrag für dieses Plugin entfernen, der nicht von hier kommt.
+ *
+ * Der Header `Update URI` hält wordpress.org erst ab WordPress 5.8 davon ab,
+ * für den Slug „kommentare-tool" ein fremdes Paket anzubieten. Davor (und bei
+ * jedem anderen Filter, der etwas einträgt) stünde sonst ein Update im
+ * Zwischenspeicher, dessen Paket nicht aus unseren Releases stammt — ein Klick
+ * auf „Aktualisieren" spielte fremden Code ein.
+ */
+function kommentare_fremdes_update_entfernen($transient, $datei) {
+    if (!isset($transient->response) || !is_array($transient->response) || !isset($transient->response[$datei])) {
+        return;
+    }
+    $eintrag = $transient->response[$datei];
+    $paket   = is_object($eintrag) && isset($eintrag->package) ? $eintrag->package
+             : (is_array($eintrag) && isset($eintrag['package']) ? $eintrag['package'] : '');
+    if (!kommentare_paket_erlaubt($paket)) {
+        unset($transient->response[$datei]);
+    }
+}
+
+/**
  * Neue Fassung in den Update-Zwischenspeicher von WordPress hängen.
  * Auch das Ergebnis „nichts Neues" wird eingetragen (no_update) — sonst zeigt
  * WordPress bei diesem Plugin keinen Schalter für automatische Updates an.
@@ -185,6 +206,9 @@ function kommentare_update_pruefen($transient) {
         return $transient;
     }
     $datei   = plugin_basename(KOMMENTARE_DATEI);
+    // Zuerst, auch wenn die Abfrage gleich scheitert: Ein fremdes Paket hat
+    // hier in keinem Fall etwas zu suchen.
+    kommentare_fremdes_update_entfernen($transient, $datei);
     $release = kommentare_neuester_release();
     if (empty($release['version'])) {
         return $transient;
@@ -197,6 +221,9 @@ function kommentare_update_pruefen($transient) {
         $transient->response[$datei] = kommentare_update_eintrag($release);
         unset($transient->no_update[$datei]);
     } else {
+        // Hier läuft schon das Neueste: Kein Eintrag — auch kein von anderer
+        // Seite gesetzter — darf ein „Update" anbieten.
+        unset($transient->response[$datei]);
         if (!isset($transient->no_update) || !is_array($transient->no_update)) {
             $transient->no_update = array();
         }

@@ -5,7 +5,8 @@
  * WordPress ruft diese Datei automatisch auf, sobald das Plugin über
  * „Plugins → Löschen" entfernt wird. Das Plugin legt genau eine Option an;
  * die soll nicht in der Datenbank zurückbleiben — sie enthält unter anderem
- * die Adresse der Sammelstelle.
+ * die Adresse der Sammelstelle. Dazu kommt der Zwischenspeicher der
+ * Update-Abfrage.
  *
  * Deaktivieren allein löscht nichts: Wer das Plugin nur vorübergehend
  * abschaltet, findet seine Einstellungen danach unverändert vor.
@@ -28,3 +29,6 @@ if (is_multisite()) {
 } else {
     delete_option($kommentare_option);
 }
+
+// Die gemerkte Antwort der Release-Abfrage (updater.php) gleich mit.
+delete_site_transient('kommentare_tool_release');

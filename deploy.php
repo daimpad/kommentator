@@ -14,6 +14,9 @@
  *        echo '<geheimwort>' > ../.kommentator-deploy-secret
  *        chmod 600 ../.kommentator-deploy-secret
  *      (oder als Umgebungsvariable KOMMENTATOR_DEPLOY_SECRET)
+ *      Das geht nur, wenn der Klon selbst das Webroot ist. Liegt er in einem
+ *      Unterordner, wäre „eine Ebene höher" noch im Netz — dann lehnt dieses
+ *      Skript mit 503 ab und schreibt auch kein Protokoll.
  *   3. In GitHub: Settings → Webhooks → Add webhook, Content type
  *      application/json, dasselbe Geheimwort als „Secret", nur das
  *      Ereignis „push".
@@ -39,17 +42,61 @@ function kommentator_deploy_verzeichnis() {
     return __DIR__;
 }
 
+/** Wo die Geheimwort-Datei liegt: eine Ebene über dem Klon. */
+function kommentator_deploy_geheimnisdatei() {
+    return dirname(kommentator_deploy_verzeichnis()) . '/.kommentator-deploy-secret';
+}
+
+/** Das Webroot des Servers, wie PHP es meldet ('' auf der Kommandozeile). */
+function kommentator_deploy_webroot() {
+    return isset($_SERVER['DOCUMENT_ROOT']) ? (string) $_SERVER['DOCUMENT_ROOT'] : '';
+}
+
+/**
+ * Liegt ein Pfad im Webroot — also im Netz abrufbar?
+ *
+ * „Eine Ebene über dem Klon" ist nur dann außerhalb, wenn der Klon selbst das
+ * Webroot ist. Liegt er in einem Unterordner (…/html/kommentator), landet
+ * die Geheimwort-Datei in …/html/ — und wäre unter
+ * https://<domain>/.kommentator-deploy-secret für jeden lesbar. Die
+ * .htaccess des Klons schützt dort nichts, sie gilt nur für den Klon.
+ * Die Datei selbst muss es nicht geben; verglichen wird ihr Ordner.
+ */
+function kommentator_deploy_im_webroot($pfad, $webroot) {
+    if (!is_string($webroot) || $webroot === '') {
+        return false;
+    }
+    $wurzel = realpath($webroot);
+    $ort    = realpath(dirname((string) $pfad));
+    if ($wurzel === false || $ort === false) {
+        return false;
+    }
+    $wurzel = rtrim($wurzel, '/') . '/';
+    return strpos(rtrim($ort, '/') . '/', $wurzel) === 0;
+}
+
 /**
  * Das gemeinsame Geheimwort.
  * Erst die Umgebungsvariable, dann eine Datei eine Ebene über dem Klon.
  * Leer heißt: nicht eingerichtet — dann wird nichts ausgeliefert.
+ * Eine Datei im Webroot wird nicht gelesen: Ein Geheimwort, das jeder
+ * herunterladen kann, schützt nichts. Die Auslieferung lehnt dann ab und
+ * sagt, warum (kommentator_deploy_lagefehler).
  */
-function kommentator_deploy_geheimnis() {
+function kommentator_deploy_geheimnis($webroot = null, $datei = null) {
     $aus_umgebung = getenv('KOMMENTATOR_DEPLOY_SECRET');
     if (is_string($aus_umgebung) && trim($aus_umgebung) !== '') {
         return trim($aus_umgebung);
     }
-    $datei = dirname(kommentator_deploy_verzeichnis()) . '/.kommentator-deploy-secret';
+    if ($datei === null) {
+        $datei = kommentator_deploy_geheimnisdatei();
+    }
+    if ($webroot === null) {
+        $webroot = kommentator_deploy_webroot();
+    }
+    if (kommentator_deploy_im_webroot($datei, $webroot)) {
+        return '';
+    }
     if (is_readable($datei)) {
         $inhalt = trim((string) file_get_contents($datei));
         if ($inhalt !== '') {
@@ -112,9 +159,39 @@ function kommentator_deploy_protokolldatei() {
     return dirname(kommentator_deploy_verzeichnis()) . '/kommentator-deploy.log';
 }
 
-/** Eine Zeile ins Protokoll — nie ein Grund, die Auslieferung abzubrechen. */
-function kommentator_deploy_protokoll($zeile) {
+/**
+ * Was an der Lage der Dateien nicht stimmt — '' wenn alles gut ist.
+ * Nur die Geheimwort-DATEI zählt; kommt es aus der Umgebung, liegt nichts
+ * herum.
+ */
+function kommentator_deploy_lagefehler($webroot = null, $datei = null) {
+    $aus_umgebung = getenv('KOMMENTATOR_DEPLOY_SECRET');
+    if (is_string($aus_umgebung) && trim($aus_umgebung) !== '') {
+        return '';
+    }
+    if ($datei === null) {
+        $datei = kommentator_deploy_geheimnisdatei();
+    }
+    if ($webroot === null) {
+        $webroot = kommentator_deploy_webroot();
+    }
+    if (kommentator_deploy_im_webroot($datei, $webroot)) {
+        return 'Nicht eingerichtet: Die Geheimwort-Datei laege im Webroot und waere oeffentlich abrufbar. '
+             . 'Den Klon selbst zum Webroot machen oder KOMMENTATOR_DEPLOY_SECRET setzen.';
+    }
+    return '';
+}
+
+/**
+ * Eine Zeile ins Protokoll — nie ein Grund, die Auslieferung abzubrechen.
+ * Im Webroot wird nicht protokolliert: Das Protokoll enthält Git-Ausgaben
+ * mit Pfaden und Ständen, die niemanden draußen etwas angehen.
+ */
+function kommentator_deploy_protokoll($zeile, $webroot = null) {
     $datei = kommentator_deploy_protokolldatei();
+    if (kommentator_deploy_im_webroot($datei, $webroot === null ? kommentator_deploy_webroot() : $webroot)) {
+        return;
+    }
     // Nicht endlos wachsen lassen: ab 1 MB einmal beiseitelegen.
     if (@filesize($datei) > 1024 * 1024) {
         @rename($datei, $datei . '.1');
@@ -281,7 +358,8 @@ function kommentator_deploy_behandeln($methode, $ereignis, $signatur, $rumpf, $i
    Einbinden der Datei etwas ausgeliefert wird. */
 if (PHP_SAPI !== 'cli') {
     $rumpf = file_get_contents('php://input');
-    list($code, $text) = kommentator_deploy_behandeln(
+    $lage  = kommentator_deploy_lagefehler();
+    list($code, $text) = $lage !== '' ? array(503, $lage) : kommentator_deploy_behandeln(
         isset($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : '',
         isset($_SERVER['HTTP_X_GITHUB_EVENT']) ? $_SERVER['HTTP_X_GITHUB_EVENT'] : '',
         isset($_SERVER['HTTP_X_HUB_SIGNATURE_256']) ? $_SERVER['HTTP_X_HUB_SIGNATURE_256'] : '',

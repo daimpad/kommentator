@@ -4,7 +4,7 @@ Tags: annotation, kommentare, markierung, feedback, review
 Requires at least: 5.0
 Tested up to: 6.8
 Requires PHP: 7.0
-Stable tag: 1.18.0
+Stable tag: 1.19.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -13,7 +13,8 @@ Textstellen markieren und kommentieren, als JSON exportieren, Rückmeldungen zus
 == Beschreibung ==
 
 Dieses Plugin bindet das statische Kommentar-Werkzeug (kommentare.css +
-kommentare.js) auf einzelnen Beiträgen und Seiten ein. Nutzer:innen markieren
+kommentare.js) ein — ab Werk auf allen Seiten im Frontend (für angemeldete
+Nutzer:innen) und im Backend. Nutzer:innen markieren
 Textstellen mit der Maus (oder per Touch), erfassen Kommentare in einer
 Randspalte und laden ihre eigenen Kommentare als JSON herunter. Der Betrieb
 sammelt die Dateien ein und liest sie über „Kommentare laden" gemeinsam ein –
@@ -21,8 +22,8 @@ alle Notizen erscheinen dann nebeneinander.
 
 Der Zustand bleibt im Speicher der Sitzung (kein localStorage, kein Backend).
 
-Optional lässt sich eine zentrale Sammelstelle hinterlegen (Filter
-`kommentare_webhook`): dann melden sich neue Kommentare zusätzlich automatisch
+Optional lässt sich eine zentrale Sammelstelle hinterlegen (Einstellungsseite
+oder Filter `kommentare_webhook`): dann melden sich neue Kommentare zusätzlich automatisch
 an eine Adresse – z. B. an ein Google-Apps-Script-Web-App vor einem Google
 Sheet. So laufen viele Kommentierende auf vielen Seiten in einer Tabelle
 zusammen. Ohne Adresse verlässt kein Kommentar den Browser.
@@ -55,12 +56,13 @@ ohne Code anzufassen:
   Browser). Mit Adresse landen neue Kommentare automatisch in der Tabelle.
 * **Geheimwort** – wird bei jeder Meldung mitgeschickt; das Apps Script weist
   Einträge ohne den richtigen Wert ab. Empfohlen, sobald eine Sammelstelle
-  läuft: die Adresse steht (bei statischer Einbindung) im Seitenquelltext.
+  läuft. Es hält Fremde fern, nicht die eigenen Nutzer:innen: Adresse und
+  Geheimwort erreichen den Browser jeder Person, die das Werkzeug lädt.
 * **Automatisch melden** – aus = nur der Knopf „Alle senden" schickt.
 * **Laden im Frontend / im Backend** – je einzeln an- und abschaltbar.
 * **Im Frontend nur angemeldete Nutzer:innen** – **ab Werk eingeschaltet.** Die
-  Adresse der Sammelstelle steht im Seitenquelltext und lässt sich nicht geheim
-  halten; ohne diesen Haken könnte auf einer öffentlichen Seite jede:r in deine
+  Adresse der Sammelstelle erreicht jeden Browser, der das Werkzeug lädt, und
+  lässt sich nicht geheim halten; ohne diesen Haken könnte auf einer öffentlichen Seite jede:r in deine
   Tabelle schreiben. Nur abhaken, wenn Rückmeldungen von nicht angemeldeten
   Personen ausdrücklich erwünscht sind.
 * **Kommentierbarer Bereich** – CSS-Selektor, Standard `body`.
@@ -78,8 +80,13 @@ konfiguriert hat, muss nichts ändern.
 * `kommentare_notes` (string) – `'floating'` (Notizen schweben, Seite bleibt
   unverändert – Standard) oder `'inline'` (Notizen als Randspalte, baut die
   Seite um; nur für einen abgegrenzten Inhaltscontainer sinnvoll).
-* `kommentare_should_load` (bool) – ob im Frontend geladen wird. Standard: `true`
-  (überall). Einschränken z. B. auf `is_singular()`.
+* `kommentare_should_load` (bool) – ob im Frontend geladen wird. Standard: die
+  Einstellung (Frontend an, ab Werk nur für Angemeldete). Einschränken z. B.
+  auf `is_singular()`. Wer damit Gäste zulässt oder aussperrt, filtert
+  `kommentare_rest_erlaubt` mit.
+* `kommentare_rest_erlaubt` (bool, string $kontext) – ob der Endpunkt die
+  persönlichen Werte (Name, Sammelstelle, Geheimwort, E-Mail) herausgibt.
+  `$kontext` ist `'frontend'` oder `'admin'`.
 * `kommentare_should_load_admin` (bool, string $hook) – ob im Backend (wp-admin)
   geladen wird. Standard: `true` (alle Admin-Seiten). Abschalten mit
   `add_filter('kommentare_should_load_admin', '__return_false')`.
@@ -98,6 +105,9 @@ konfiguriert hat, muss nichts ändern.
 * `kommentare_exclude` (string, bool $is_admin) – CSS-Selektor für vom
   Kommentieren ausgenommene Bereiche. Standard: Frontend `#wpadminbar`,
   Backend leer (die Admin-Oberfläche selbst ist kommentierbar).
+* `kommentare_admin_ausnahmen` (string[]) – Admin-Seiten, auf denen das Werkzeug
+  nicht lädt. Standard: Customizer, Site-Editor, Widgets, Datei-Editoren und
+  die eigene Einstellungsseite.
 * `kommentare_webhook` (string) – https-Adresse einer zentralen Sammelstelle,
   an die neue Kommentare gemeldet werden (z. B. ein Google-Apps-Script-Web-App
   vor einem Google Sheet). Standard: leer = aus, dann verlässt kein Kommentar
@@ -105,6 +115,8 @@ konfiguriert hat, muss nichts ändern.
   Sheet sammeln".
 * `kommentare_webhook_auto` (bool) – automatisch bei jeder Änderung melden.
   Standard: an. Aus = nur der Knopf „Alle senden" schickt.
+* `kommentare_webhook_token` (string) – Geheimwort, das bei jeder Meldung als
+  `token` mitgeht. Standard: die Einstellung, leer = keins.
 * `kommentare_init_config` (array, bool $is_admin) – vollständige init-Optionen;
   hier lassen sich z. B. eigene UI-Texte (`texte`) ergänzen.
 * `kommentare_updates` (bool) – ob nach neuen Fassungen gesucht wird.
@@ -129,7 +141,7 @@ und fragt deshalb selbst nach neuen Fassungen: höchstens alle sechs Stunden
 eine Leseanfrage an `https://api.github.com/repos/daimpad/kommentator/releases`.
 Übermittelt wird dabei nichts über die Website — nur die technisch
 unvermeidbare IP-Adresse des Servers und eine Kennung der Art
-„kommentare-tool/1.17.0". Es werden keine Kommentare, Adressen, Namen oder
+„kommentare-tool/<Version>". Es werden keine Kommentare, Adressen, Namen oder
 Nutzungsdaten gesendet. Abschalten: `add_filter('kommentare_updates',
 '__return_false');` — dann findet keine Anfrage statt, Updates müssen dann
 wieder von Hand eingespielt werden.
@@ -152,15 +164,52 @@ IP-Adresse ist dem Empfänger dabei auf Transportebene technisch bekannt.
 Ein Textbaustein für die Datenschutzerklärung steht unter
 „Werkzeuge → Datenschutz" bereit.
 
-Die Adresse der Sammelstelle steht im Seitenquelltext und lässt sich nicht
-geheim halten. Auf öffentlich erreichbaren Seiten deshalb „Im Frontend nur
+Die Adresse der Sammelstelle steht nicht im Seitenquelltext, sie kommt über
+einen Endpunkt nach — erreicht aber jeden Browser, der das Werkzeug lädt, und
+lässt sich nicht geheim halten. Auf öffentlich erreichbaren Seiten deshalb „Im Frontend nur
 angemeldete Nutzer:innen" gesetzt lassen (Vorgabe).
 
-Ist eine E-Mail-Adresse hinterlegt, steht auch sie im Seitenquelltext — der
-Knopf „Per E-Mail senden" öffnet einen lokalen Entwurf, es wird nichts
+Ist eine E-Mail-Adresse hinterlegt, kommt sie auf demselben Weg in den
+Browser — der Knopf „Per E-Mail senden" öffnet einen lokalen Entwurf, es wird nichts
 serverseitig verschickt.
 
 == Changelog ==
+
+= 1.19.0 =
+Zweites Paket aus der Prüfung von Code und Bedienung.
+
+* Fix: Element-Kommentare landeten auf dem Nachbarelement, sobald sich davor
+  etwas einschob (Cookie-Banner, neuer Absatz) — auch nach dem Laden auf eine
+  geänderte Seite. Ein Treffer zählt jetzt nur, wenn auch der Inhalt passt;
+  sonst wird das richtige Element gesucht, und findet es sich nicht, zeigt die
+  Notiz nirgendwohin statt auf das falsche.
+* Neu: Notizen, deren Stelle sich nicht mehr findet (Text geändert, Element
+  entfernt), sagen das: „Stelle nicht gefunden — der Text hat sich wohl
+  geändert", gestrichelter Rahmen, auch für Vorlesehilfen.
+* Fix: Im Element-Modus wurde über einer Textmarkierung die Markierung selbst
+  gewählt — der Kommentar verschwand mit dem Löschen der Text-Notiz. Jetzt
+  zählt das Element darum.
+* Leistung: Beim Scrollen wird nur noch neu positioniert, nicht bei jedem Bild
+  jedes Element neu gesucht.
+* Im Theme: Knöpfe, Markierungen und das Eingabefeld setzen sich gegen
+  Theme-Regeln wie „.entry-content button" durch und erben keine
+  Großbuchstaben, Mindesthöhen, Abstände oder Schatten des Themes mehr.
+  Wer Klassen des Werkzeugs per eigenem CSS überschreibt, braucht jetzt
+  `.kommentare-scope` davor (z. B. `.kommentare-scope .kommentare-btn`); über
+  die CSS-Variablen ändert sich nichts.
+* Fix: Eingabe, Menü und Hilfe ragten auf schmalen Telefonen (320 px) über
+  den Rand, wenn das Theme kein globales border-box setzt.
+* Fix: Drucken im Dunkelmodus ergab helle Schrift auf weißem Papier. Im
+  Druck gilt jetzt immer die helle Palette.
+* Sicherheit (Updates): Ein Update-Eintrag für dieses Plugin, dessen Paket
+  nicht aus den GitHub-Releases stammt (wordpress.org vor WordPress 5.8,
+  fremde Filter), wird entfernt.
+* Beim Löschen des Plugins wird auch der Zwischenspeicher der Update-Abfrage
+  entfernt.
+* Texte: Einstellungsseite und Beschreibung sagen jetzt richtig, wo die
+  Adresse der Sammelstelle landet (über den Endpunkt im Browser jeder Person,
+  die das Werkzeug lädt — nicht mehr im Seitenquelltext). Beispiele ohne
+  PHP-7.4-Pfeilfunktionen.
 
 = 1.18.0 =
 Ergebnis einer Prüfung von Code und Bedienung.

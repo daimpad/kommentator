@@ -1541,6 +1541,227 @@ const feldRahmen = await page.evaluate(async () => {
 });
 check("Fokusring: Eingabefeld zeigt einen Ring mit mindestens 3:1", feldRahmen >= 3);
 
+// === Paket 2 ==============================================================
+
+// --- Element-Kommentare landen nicht auf dem Nachbarelement ---------------
+await load();
+const elementTreue = await page.evaluate(() => {
+  const host = document.createElement("div");
+  host.id = "et";
+  host.innerHTML = "<p>Absatz eins mit Text.</p><p>Absatz zwei mit Text.</p><p>Absatz drei mit Text.</p>";
+  document.querySelector(".wrap").appendChild(host);
+  const inst = window.Kommentare.init({ container: "#et", notes: "floating", autor: "ET" });
+  const drei = host.querySelectorAll("p")[2];
+  inst._selectElement(drei);
+  inst._composeText.value = "zu Absatz drei";
+  inst._saveComment();
+  const a = inst.annos.get([...inst.annos.keys()][0]);
+  const vorher = inst._resolveElement(a);
+
+  // Etwas schiebt sich davor (Cookie-Banner, eingeschobener Absatz)
+  const banner = document.createElement("p"); banner.textContent = "Neuer erster Absatz.";
+  host.insertBefore(banner, host.firstChild);
+  const nachher = inst._resolveElement(a);
+
+  // Export -> Import auf eine Seite, die einen Absatz mehr hat
+  const json = inst.export();
+  inst.destroy();
+  const inst2 = window.Kommentare.init({ container: "#et", notes: "floating", autor: "Andere" });
+  inst2.import(json);
+  const b = inst2.annos.get([...inst2.annos.keys()][0]);
+  const importiert = inst2._resolveElement(b);
+
+  // Element verschwindet ganz -> Notiz sagt es, statt still woanders zu zeigen
+  host.querySelectorAll("p")[3].remove();
+  inst2._render();
+  const notiz = inst2._notesEl.querySelector('[data-anno-id="' + b.id + '"]');
+  const res = {
+    vorher: vorher && vorher.textContent,
+    nachher: nachher && nachher.textContent,
+    importiert: importiert && importiert.textContent,
+    weg: inst2._resolveElement(b),
+    verwaist: notiz.classList.contains("kommentare-note-verwaist"),
+    hinweis: !!notiz.querySelector(".kommentare-note-hinweis"),
+    label: notiz.getAttribute("aria-label")
+  };
+  inst2.destroy(); host.remove();
+  return res;
+});
+check("Element: vorher richtig verankert", elementTreue.vorher === "Absatz drei mit Text.");
+check("Element: Absatz davor eingeschoben -> bleibt am richtigen Element",
+  elementTreue.nachher === "Absatz drei mit Text.");
+check("Element: Import auf veränderte Seite -> richtiges Element",
+  elementTreue.importiert === "Absatz drei mit Text.");
+check("Element: verschwundenes Element -> keine falsche Stelle", elementTreue.weg === null);
+check("Element: Notiz zeigt „Stelle nicht gefunden“",
+  elementTreue.verwaist && elementTreue.hinweis && /Stelle nicht gefunden/.test(elementTreue.label));
+
+// --- Text-Notiz ohne Fundstelle wird ebenfalls gekennzeichnet --------------
+const textVerwaist = await page.evaluate(() => {
+  const inst = window.instanz;
+  inst.import({ annotations: [{ id: "weg-1", creator: { name: "X" },
+    body: [{ value: "zu einem Satz, den es nicht mehr gibt" }],
+    target: { selector: [{ type: "TextQuoteSelector", exact: "Diesen Satz gibt es nirgends" }] } }] });
+  const n = inst._notesEl.querySelector('[data-anno-id="weg-1"]');
+  const gefunden = inst._notesEl.querySelector('.kommentare-note:not(.kommentare-note-verwaist)');
+  return { verwaist: n.classList.contains("kommentare-note-verwaist"), andereNormal: !!gefunden || inst.annos.size === 1 };
+});
+check("Text: Notiz ohne Fundstelle ist gekennzeichnet", textVerwaist.verwaist);
+
+// --- Element-Modus auf der eigenen Markierung wählt das Element darum -----
+await load();
+await selectAndComment("Platzhaltertext", "Text-Notiz");
+const aufMarkierung = await page.evaluate(() => {
+  const mark = document.querySelector("#content mark.kommentare-mark");
+  const ziel = window.instanz._elementTargetFrom(mark);
+  return ziel && ziel.tagName;
+});
+check("Element-Modus: eigene <mark> ist kein Ziel, sondern ihr Absatz", aufMarkierung === "P");
+
+// --- Beim Scrollen wird nicht neu aufgelöst --------------------------------
+const aufloesungen = await page.evaluate(() => {
+  const inst = window.instanz;
+  inst._selectElement(document.querySelectorAll("#content p")[1]);
+  inst._composeText.value = "Element-Notiz"; inst._saveComment();
+  let n = 0; const echt = inst._resolveElement;
+  inst._resolveElement = function (a) { n++; return echt.call(this, a); };
+  for (let i = 0; i < 20; i++) inst._positionOverlays();
+  inst._resolveElement = echt;
+  return n;
+});
+check("Element: 20× Neupositionieren ohne erneutes Auflösen", aufloesungen === 0);
+
+// --- Fremdes Theme: Knöpfe, Markierung, Textfeld bleiben, wie sie sind ----
+// Neutrale Seite ohne demo.css, damit das Werkzeug-CSS allein antritt.
+async function neutraleSeite(viewport, opts = {}) {
+  const p = await browser.newPage({ viewport, ...opts });
+  await p.goto(demoUrl);
+  await p.evaluate(() => {
+    document.querySelectorAll('link[rel="stylesheet"]').forEach((l) => {
+      if (!/kommentare\.css/.test(l.href)) l.remove();
+    });
+    document.querySelectorAll("style").forEach((s) => s.remove());
+  });
+  return p;
+}
+const themaSeite = await neutraleSeite({ width: 1280, height: 900 });
+const themaVergleich = await themaSeite.evaluate(async () => {
+  const host = document.createElement("div");
+  host.className = "thema";
+  host.innerHTML = '<div id="th"><p>Ein Satz mit Platzhaltertext darin.</p><p>Noch ein Absatz.</p></div>';
+  document.body.appendChild(host);
+  const inst = window.Kommentare.init({ container: "#th", autor: "T" });
+  inst.import({ annotations: [{ id: "t1", creator: { name: "T" }, body: [{ value: "Notiz" }],
+    target: { selector: [{ type: "TextQuoteSelector", exact: "Platzhaltertext" }] } }] });
+  inst._openCompose({ left: 20, right: 20, top: 20, bottom: 20 });
+  const ziele = {
+    notizKnopf: host.querySelector(".kommentare-note-actions .kommentare-btn"),
+    leistenKnopf: host.querySelector(".kommentare-toolbar .kommentare-btn"),
+    speichern: document.querySelector(".kommentare-compose-row .kommentare-btn:last-child"),
+    markierung: host.querySelector("mark.kommentare-mark"),
+    textfeld: document.querySelector(".kommentare-compose textarea")
+  };
+  const props = ["textTransform", "marginTop", "marginLeft", "minHeight", "backgroundColor", "color",
+    "paddingTop", "paddingLeft", "letterSpacing", "textShadow", "boxShadow"];
+  const messen = () => {
+    const r = {};
+    for (const k in ziele) {
+      const cs = getComputedStyle(ziele[k]); const b = ziele[k].getBoundingClientRect();
+      r[k] = props.map((x) => x + "=" + cs[x]).concat(["w=" + Math.round(b.width), "h=" + Math.round(b.height)]);
+    }
+    return r;
+  };
+  // Übergänge aus: sonst misst man mitten in der Überblendung den alten Wert
+  const ruhig = document.createElement("style");
+  ruhig.textContent = "*{transition:none!important}";
+  document.head.appendChild(ruhig);
+  ziele.textfeld.blur();
+  const vorher = messen();
+  const st = document.createElement("style");
+  st.textContent = [
+    // So schreiben Themes ihre Knöpfe: Großbuchstaben, Mindesthöhe, Abstand, volle Breite
+    "button{text-transform:uppercase;margin:14px;min-height:64px;letter-spacing:.3em;text-shadow:0 0 2px red;width:100%}",
+    ".thema button{background:#c00;color:#fff;padding:22px 40px;box-shadow:0 0 0 6px #c00}",
+    ".thema mark{background:transparent;color:#c00;padding:0}",
+    "textarea{min-height:240px;margin:24px;text-transform:uppercase;letter-spacing:.2em;box-shadow:inset 0 0 0 4px red}"
+  ].join("\n");
+  document.head.appendChild(st);
+  const nachher = messen();
+  const abw = {};
+  for (const k in vorher) {
+    const d = vorher[k].filter((v, i) => v !== nachher[k][i]);
+    if (d.length) abw[k] = d.map((v) => v + " -> " + nachher[k][vorher[k].indexOf(v)]);
+  }
+  return abw;
+});
+await themaSeite.close();
+for (const k of ["notizKnopf", "leistenKnopf", "speichern", "markierung", "textfeld"]) {
+  check("Fremdes Theme: " + k + " unverändert" + (themaVergleich[k] ? " (" + themaVergleich[k].join("; ") + ")" : ""),
+    !themaVergleich[k]);
+}
+
+// --- 320 px, ohne globales border-box: nichts ragt aus dem Bildschirm ------
+const schmalSeite = await neutraleSeite({ width: 320, height: 640 });
+const ueberstand = await schmalSeite.evaluate(async () => {
+  const host = document.createElement("div");
+  host.innerHTML = '<div id="sm"><p>Ein Satz mit Platzhaltertext darin.</p></div>';
+  document.body.appendChild(host);
+  const inst = window.Kommentare.init({ container: "#sm", toolbarMode: "floating", autor: "S" });
+  const raus = {};
+  const pruefe = (name, el) => {
+    const b = el.getBoundingClientRect();
+    if (b.left < -0.5 || b.right > document.documentElement.clientWidth + 0.5) raus[name] = [Math.round(b.left), Math.round(b.right)];
+  };
+  inst._openCompose({ left: 300, right: 300, top: 40, bottom: 40 });
+  pruefe("Eingabe", document.querySelector(".kommentare-compose"));
+  inst._closeCompose && inst._closeCompose();
+  inst._composeEl.classList.add("kommentare-hidden");
+  inst._fabEl.click();
+  pruefe("Menü", inst._panelEl);
+  inst._openHelp();
+  pruefe("Hilfe", document.querySelector(".kommentare-help-box"));
+  return raus;
+});
+await schmalSeite.close();
+check("320 px ohne border-box: Eingabe, Menü, Hilfe bleiben im Bild" +
+  (Object.keys(ueberstand).length ? " " + JSON.stringify(ueberstand) : ""), Object.keys(ueberstand).length === 0);
+
+// --- Drucken im Dunkelmodus: dunkle Schrift auf hellem Papier -------------
+const helligkeit = (rgb) => {
+  const m = rgb.match(/\d+(\.\d+)?/g).map(Number);
+  const f = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+  return 0.2126 * f(m[0]) + 0.7152 * f(m[1]) + 0.0722 * f(m[2]);
+};
+for (const [name, neutral] of [["Werkzeug allein", true], ["Demo-Seite", false]]) {
+  const dp = neutral ? await neutraleSeite({ width: 1000, height: 900 }, { colorScheme: "dark" })
+                     : await browser.newPage({ viewport: { width: 1000, height: 900 }, colorScheme: "dark" });
+  if (!neutral) await load(dp);
+  const farben = await dp.evaluate(() => {
+    let inst = window.instanz, root = document.getElementById("content");
+    if (!inst) {
+      const host = document.createElement("div");
+      host.innerHTML = '<div id="dr"><p>Ein Satz mit Platzhaltertext darin.</p></div>';
+      document.body.appendChild(host);
+      inst = window.Kommentare.init({ container: "#dr", autor: "D" });
+      root = host;
+    }
+    inst.import({ annotations: [{ id: "d1", creator: { name: "D" }, body: [{ value: "Druck-Notiz" }],
+      target: { selector: [{ type: "TextQuoteSelector", exact: "Platzhaltertext" }] } }] });
+    return null;
+  });
+  await dp.emulateMedia({ media: "print", colorScheme: "dark" });
+  await dp.waitForTimeout(400); // Farbüberblendung der Markierung abwarten
+  const f = await dp.evaluate(() => {
+    const note = document.querySelector('.kommentare-note[data-anno-id="d1"]');
+    const mark = document.querySelector('mark.kommentare-mark[data-anno-id="d1"]') || document.querySelector("mark.kommentare-mark");
+    return { notiz: getComputedStyle(note).color, mark: getComputedStyle(mark).backgroundColor, markText: getComputedStyle(mark).color };
+  });
+  await dp.close();
+  check("Druck im Dunkelmodus (" + name + "): Notiztext dunkel (" + f.notiz + ")", helligkeit(f.notiz) < 0.2);
+  check("Druck im Dunkelmodus (" + name + "): Markierung hell mit dunkler Schrift (" + f.mark + " / " + f.markText + ")",
+    helligkeit(f.mark) > 0.6 && helligkeit(f.markText) < 0.2);
+}
+
 // === Landingpage ==========================================================
 
 // --- Esc schließt das selbst geöffnete Modal, ohne zu starten ------------

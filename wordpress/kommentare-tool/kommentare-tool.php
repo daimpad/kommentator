@@ -3,7 +3,7 @@
  * Plugin Name:       Kommentare (Textstellen-Annotation)
  * Plugin URI:        https://github.com/daimpad/kommentator
  * Description:        Bindet das statische Kommentar-Werkzeug in Beiträge/Seiten ein: Textstellen markieren, kommentieren, als JSON exportieren und mehrere Exporte zusammenführen. Kein Backend, keine externen Abhängigkeiten.
- * Version:           1.18.0
+ * Version:           1.19.0
  * Requires at least: 5.0
  * Requires PHP:      7.0
  * Author:            daimpad
@@ -29,7 +29,7 @@ if (!defined('ABSPATH')) {
 }
 
 if (!defined('KOMMENTARE_VERSION')) {
-    define('KOMMENTARE_VERSION', '1.18.0');
+    define('KOMMENTARE_VERSION', '1.19.0');
 }
 
 /* Pfad der Hauptdatei — die Update-Anbindung braucht ihn für
@@ -61,8 +61,9 @@ function kommentare_standard_optionen() {
         'frontend'     => 1,       // im Frontend laden
         'backend'      => 1,       // in wp-admin laden
         // Im Frontend nur für angemeldete Nutzer:innen — sichere Vorgabe:
-        // die Adresse der Sammelstelle steht im Seitenquelltext, eine offene
-        // Seite wäre damit eine offene Schreibberechtigung auf die Tabelle.
+        // die Adresse der Sammelstelle erreicht jeden Browser, der das
+        // Werkzeug lädt; eine offene Seite wäre damit eine offene
+        // Schreibberechtigung auf die Tabelle.
         'nur_eingeloggt' => 1,
     );
 }
@@ -306,7 +307,7 @@ function kommentare_einstellungsseite() {
                                class="regular-text code" spellcheck="false" autocomplete="off"
                                value="<?php echo esc_attr($o['webhook_token']); ?>">
                         <p class="description">
-                            <?php esc_html_e('Wird bei jeder Meldung als „token" mitgeschickt. Das Apps Script kann damit fremde Einträge abweisen — nötig, weil die Adresse der Sammelstelle im Seitenquelltext steht und sich nicht geheim halten lässt.', 'kommentare-tool'); ?>
+                            <?php esc_html_e('Wird bei jeder Meldung als „token" mitgeschickt. Das Apps Script kann damit Einträge von außen abweisen. Ein Schutz vor den eigenen Nutzer:innen ist es nicht: Adresse und Geheimwort erreichen den Browser jeder Person, die das Werkzeug lädt.', 'kommentare-tool'); ?>
                             <br>
                             <?php esc_html_e('Trage denselben Wert im Apps Script ein (Konstante GEHEIMWORT) und veröffentliche danach eine neue Version. Leer = keine Prüfung.', 'kommentare-tool'); ?>
                         </p>
@@ -353,7 +354,7 @@ function kommentare_einstellungsseite() {
                             <?php esc_html_e('Im Frontend nur angemeldete Nutzer:innen', 'kommentare-tool'); ?>
                         </label>
                         <p class="description">
-                            <?php esc_html_e('Standard: an. Ohne Haken sehen und nutzen alle Besucher:innen das Werkzeug — auf einer öffentlichen Seite mit Sammelstelle heißt das: jede:r kann in deine Tabelle schreiben, denn die Adresse steht im Seitenquelltext und lässt sich nicht geheim halten. Den Haken nur entfernen, wenn Rückmeldungen von nicht angemeldeten Personen ausdrücklich erwünscht sind.', 'kommentare-tool'); ?>
+                            <?php esc_html_e('Standard: an. Ohne Haken sehen und nutzen alle Besucher:innen das Werkzeug — auf einer öffentlichen Seite mit Sammelstelle heißt das: jede:r kann in deine Tabelle schreiben, denn die Adresse erreicht jeden Browser, der das Werkzeug lädt, und lässt sich nicht geheim halten. Den Haken nur entfernen, wenn Rückmeldungen von nicht angemeldeten Personen ausdrücklich erwünscht sind.', 'kommentare-tool'); ?>
                         </p>
                     </td>
                 </tr>
@@ -415,13 +416,15 @@ function kommentare_container_selector() {
 
 /**
  * Auf welchen Ansichten wird das Werkzeug im FRONTEND geladen?
- * Standard: überall im Frontend, damit sich jede Seite kommentieren lässt.
+ * Standard: überall im Frontend — ab Werk aber nur für angemeldete
+ * Nutzer:innen (Einstellung „Im Frontend nur angemeldete Nutzer:innen").
  *
  * Beispiele:
  *   // Nur einzelne Beiträge/Seiten:
- *   add_filter('kommentare_should_load', fn() => is_singular());
+ *   add_filter('kommentare_should_load', function ($load) { return $load && is_singular(); });
  *   // Nur für eingeloggte Nutzer:innen:
- *   add_filter('kommentare_should_load', fn($load) => $load && is_user_logged_in());
+ *   add_filter('kommentare_should_load', function ($load) { return $load && is_user_logged_in(); });
+ *   (Pfeilfunktionen „fn() =>" erst ab PHP 7.4 — das Plugin läuft ab 7.0.)
  *
  * @return bool
  */

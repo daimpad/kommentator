@@ -496,5 +496,67 @@ pruef('Update: fremdes Plugin wird nicht beantwortet', $fremd === false);
 $andere = kommentare_update_info(false, 'query_plugins', (object) array('slug' => 'kommentare-tool'));
 pruef('Update: andere Aktion wird nicht beantwortet', $andere === false);
 
+// Fremder Update-Eintrag fuer denselben Slug (wordpress.org vor WP 5.8,
+// ein anderer Filter): Sein Paket stammt nicht aus unseren Releases.
+function mit_fremdem_eintrag($datei, $paket = 'https://downloads.wordpress.org/plugin/kommentare-tool.9.9.9.zip') {
+    $t = leerer_transient();
+    $t->response[$datei] = (object) array('slug' => 'kommentare-tool', 'new_version' => '99.0', 'package' => $paket);
+    return $t;
+}
+frisch();
+$GLOBALS['http'] = null;                   // Abfrage scheitert
+$t = kommentare_update_pruefen(mit_fremdem_eintrag($datei));
+pruef('Update: fremdes Paket fliegt raus, auch wenn die Abfrage scheitert', empty($t->response[$datei]));
+
+frisch();
+$GLOBALS['http'] = release_antwort(array(
+    release('wp-v' . KOMMENTARE_VERSION, anhang('kommentare-tool-' . KOMMENTARE_VERSION . '.zip', $gutesPaket)),
+));
+$t = kommentare_update_pruefen(mit_fremdem_eintrag($datei));
+pruef('Update: schon aktuell -> fremdes Angebot weg, no_update gesetzt',
+    empty($t->response[$datei]) && isset($t->no_update[$datei]));
+
+frisch();
+$GLOBALS['http'] = release_antwort(array(
+    release('wp-v9.9.9', anhang('kommentare-tool-9.9.9.zip', $gutesPaket)),
+));
+$t = kommentare_update_pruefen(mit_fremdem_eintrag($datei));
+pruef('Update: neuere eigene Fassung ersetzt das fremde Angebot',
+    isset($t->response[$datei]) && $t->response[$datei]->package === $gutesPaket);
+
+// Eigener Eintrag aus einer frueheren Pruefung bleibt, wenn GitHub gerade
+// nicht antwortet — sonst verschwaende ein angebotenes Update zwischendurch.
+frisch();
+$GLOBALS['http'] = null;
+$t = kommentare_update_pruefen(mit_fremdem_eintrag($datei, $gutesPaket));
+pruef('Update: eigener Eintrag uebersteht eine gescheiterte Abfrage',
+    isset($t->response[$datei]) && $t->response[$datei]->package === $gutesPaket);
+
+// Veralteter eigener Eintrag (github-Paket), aber hier laeuft schon das
+// Neueste: Er darf kein „Update" mehr anbieten.
+frisch();
+$GLOBALS['http'] = release_antwort(array(
+    release('wp-v' . KOMMENTARE_VERSION, anhang('kommentare-tool-' . KOMMENTARE_VERSION . '.zip', $gutesPaket)),
+));
+$t = kommentare_update_pruefen(mit_fremdem_eintrag($datei, $gutesPaket));
+pruef('Update: veralteter eigener Eintrag verschwindet, wenn schon aktuell', empty($t->response[$datei]));
+
+$fremdeDatei = 'anderes-plugin/anderes-plugin.php';
+$t = leerer_transient();
+$t->response[$fremdeDatei] = (object) array('package' => 'https://downloads.wordpress.org/plugin/anderes.zip');
+frisch();
+$GLOBALS['http'] = null;
+$t = kommentare_update_pruefen($t);
+pruef('Update: Eintraege anderer Plugins bleiben unberuehrt', isset($t->response[$fremdeDatei]));
+
+// Deinstallieren raeumt auch den Zwischenspeicher der Release-Abfrage weg
+function is_multisite() { return false; }
+$GLOBALS['opt']['kommentare_optionen'] = array('webhook' => 'https://sammel.test');
+set_site_transient('kommentare_tool_release', array('version' => '9.9.9'));
+define('WP_UNINSTALL_PLUGIN', 'kommentare-tool/kommentare-tool.php');
+include __DIR__ . '/../wordpress/kommentare-tool/uninstall.php';
+pruef('Deinstallation: Option entfernt', !isset($GLOBALS['opt']['kommentare_optionen']));
+pruef('Deinstallation: Release-Zwischenspeicher entfernt', get_site_transient('kommentare_tool_release') === false);
+
 echo "\n$ok/" . ($ok + $bad) . " Prüfungen bestanden\n";
 exit($bad ? 1 : 0);
