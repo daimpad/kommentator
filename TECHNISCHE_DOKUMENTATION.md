@@ -14,7 +14,7 @@ interne Funktionsweise des Kommentar-Werkzeugs.
 |---|---|
 | `kommentare.js` | Das Werkzeug: `Kommentare.init(...)` |
 | `kommentare.css` | Gekapselte Stile (Präfix `kommentare-`, themebar über CSS-Variablen, Dark-Mode) |
-| `demo.html` | Einbindungsbeispiel / Spielwiese |
+| `demo.html` | Landingpage mit Demo; das Werkzeug läuft nur auf `#content` |
 | `demo.js` | ausgelagerter Start-Code der Demo-Seite (nur für die Demo) |
 | `demo.css` | Erscheinungsbild der Demo-Seite (nozilla-CI); themt das Werkzeug über dessen CSS-Variablen |
 | `nozilla/` | Logo + zwei Schriftschnitte aus dem nozilla-CI (OFL), nur für die Demo |
@@ -424,8 +424,10 @@ Mit `onThemeChange` lässt sich die restliche Seite mitfärben (so macht es
 Wer eine Seite baut, die dem Werkzeug vorgeschaltet ist — ein Anmelde- oder
 Namensdialog etwa —, sollte dort schon umschalten lassen und die Wahl als
 `theme` in `init(...)` geben; sonst sitzt man bis zum Start in einer Ansicht
-fest. Die Demo macht genau das: Der Umschalter im Namens-Modal setzt
-`data-theme` am `<html>` und reicht den Wert an `init(...)` weiter.
+fest. Die Demo macht genau das: Die Umschalter im Seitenkopf und im
+Namens-Modal setzen `data-theme` am `<html>` und reichen den Wert an
+`init(...)` weiter; läuft das Werkzeug schon, geht die Wahl über
+`instanz.setTheme(...)` an es.
 
 Wichtig für eigene Umgebungen: Farben, Linien und Schatten aus Variablen
 nehmen, nicht als festes `#000` schreiben. Sonst steht im Dunkelmodus schwarze

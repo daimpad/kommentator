@@ -3,32 +3,36 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Kommentator — Textstellen markieren und kommentieren</title>
-<meta name="description" content="Markieren, kommentieren, exportieren. Ohne Server, ohne Build, ohne externe Abhängigkeiten.">
+<title>Kommentator — Rückmeldungen dort, wo sie hingehören</title>
+<meta name="description" content="Textstellen auf einer Webseite markieren und kommentieren, exportieren und zusammenführen. Ohne Konto, ohne Server, ohne externe Abhängigkeiten. Statisch oder als WordPress-Plugin.">
 
 <!-- (1) Werkzeug-Stile, danach das Erscheinungsbild dieser Seite -->
 <link rel="stylesheet" href="kommentare.css">
 <link rel="stylesheet" href="demo.css">
 
 <!--
-  Diese Seite bindet kommentare.css + kommentare.js ein; der Start-Code liegt
-  in demo.js. demo.css bringt das nozilla-Erscheinungsbild und färbt das
-  Werkzeug über dessen CSS-Variablen um — kommentare.css selbst bleibt neutral.
+  Landingpage und Demo in einem. Das Werkzeug (kommentare.css/.js) wird hier
+  nur auf den Abschnitt „Probier es aus“ angewandt ([data-kommentierbar]);
+  demo.css bringt das nozilla-Erscheinungsbild und färbt das Werkzeug über
+  dessen CSS-Variablen um — kommentare.css selbst bleibt neutral.
 
-  Beim Laden erscheint ein Namens-Modal; danach sieht man in voller Breite den
-  Text und rechts die (ziehbare) Notizspalte. Alle Funktionen stecken hinter
-  dem Button unten rechts.
+  Aufbau nach den Hausregeln des CI: Fließtext auf Weiß, keine Trennlinien
+  unter dem Aufmacher, nur durchgezogene oder gestrichelte 2px-Linien,
+  genau ein schwarzes Band, Grün nur für Aktionen.
 -->
 </head>
 <body>
 
-<!-- Namens-Modal (wird von demo.js gesteuert) -->
-<div class="gate" id="gate" role="dialog" aria-modal="true" aria-labelledby="gate-title">
+<a class="nz-skip" href="#demo">Zur Demo springen</a>
+
+<!-- Namens-Modal: öffnet sich erst mit „Demo starten“ (demo.js) — eine
+     Landingpage verlangt nicht vor jedem Inhalt einen Namen. -->
+<div class="gate" id="gate" role="dialog" aria-modal="true" aria-labelledby="gate-title" hidden>
   <div class="gate-box">
     <div class="gate-head">
       <span class="gate-eyebrow">Kommentator</span>
       <!-- Hell/Dunkel schon vor dem Start: die Wahl wird an init() weitergereicht -->
-      <button id="gate-theme" class="gate-theme" type="button"
+      <button id="gate-theme" class="gate-theme" type="button" data-theme-umschalter
               aria-pressed="false" aria-label="Hell-/Dunkelmodus umschalten"
               title="Hell-/Dunkelmodus umschalten">☾</button>
     </div>
@@ -55,54 +59,245 @@
 
 <div class="wrap">
 
-  <div class="nz-meta">
-    <span>Kommentator</span>
-    <span>Demo</span>
-    <span>MIT-Lizenz</span>
-    <span class="rechts"><a href="https://github.com/daimpad/kommentator">Quelltext</a></span>
-  </div>
+  <header class="nz-meta">
+    <span class="nz-marke">Kommentator</span>
+    <nav aria-label="Abschnitte">
+      <a href="#demo">Demo</a>
+      <a href="#funktionen">Funktionen</a>
+      <a href="#einbinden">Einbinden</a>
+      <a href="#datenschutz">Datenschutz</a>
+      <a href="#fragen">Fragen</a>
+    </nav>
+    <span class="rechts">
+      <a href="https://github.com/daimpad/kommentator">Quelltext</a>
+      <!-- Hausregel 19: Quadrat, weiße Fläche, Linie, harter Schatten; zeigt
+           das Ziel, nicht den Zustand, und trägt kein Wort. -->
+      <button id="seite-theme" class="nz-umschalter" type="button" data-theme-umschalter
+              aria-pressed="false" aria-label="Hell-/Dunkelmodus umschalten"
+              title="Hell-/Dunkelmodus umschalten">☾</button>
+    </span>
+  </header>
+
+  <main>
 
   <div class="nz-cover">
     <p class="nz-eyebrow">Gute digitale Dienste.</p>
     <h1>Rückmeldungen dort, wo sie hingehören.</h1>
-    <p class="nz-lead">Markieren, kommentieren, exportieren.
+    <p class="nz-lead">Textstellen auf der Seite markieren und kommentieren,
+    um die es geht — statt Screenshots und Beschreibungen per Mail.
     <mark>Ohne Server.</mark></p>
+    <div class="nz-cta">
+      <a class="nz-btn nz-btn--primary nz-btn--lg" href="#demo" data-demo-start>Demo ausprobieren</a>
+      <a class="nz-btn nz-btn--lg" href="https://github.com/daimpad/kommentator/releases/latest">WordPress-Plugin laden</a>
+      <a class="nz-btn nz-btn--leise nz-btn--lg" href="#einbinden">Selbst einbinden</a>
+    </div>
   </div>
 
-  <section class="nz-sec">
+  <section class="nz-sec" id="demo" aria-labelledby="demo-titel">
     <div class="nz-sec-head">
       <p class="nz-sec-num">01 — Demo</p>
-      <h2>Probier es aus</h2>
+      <h2 id="demo-titel">Probier es aus</h2>
       <p class="nz-sec-kicker">Satz markieren · Element anklicken · Punkt anheften</p>
     </div>
 
-  <!-- ================= INHALT HIER ERSETZEN ================= -->
-  <div data-kommentierbar id="content">
-    <h1>Beispieltext zum Ersetzen</h1>
-    <p>Dies ist Platzhaltertext. Ersetze den Inhalt dieses Bereichs
-    (<code>&lt;div data-kommentierbar&gt;</code>) durch das Dokument, das
-    kommentiert werden soll. Die Markierungs- und Kommentarfunktion arbeitet
-    auf jedem Fließtext, auch über mehrere Absätze und verschachtelte
-    Elemente hinweg.</p>
-    <p>Jede Markierung speichert den exakten Wortlaut, etwas Kontext davor und
-    danach sowie die Zeichenposition im Text. So lassen sich Kommentare beim
-    Wiedereinlesen genau an derselben Stelle verankern — vorausgesetzt, der
-    Ausgangstext bleibt zwischen den Runden unverändert.</p>
-    <p>Für geteilte Sichtbarkeit ohne Server sammelst du die exportierten
-    Dateien der Beteiligten ein und liest sie über „Kommentare laden“
-    gemeinsam ein. Alle Notizen erscheinen dann nebeneinander in der
-    Randspalte, mit Namen der jeweiligen Autor:innen.</p>
-  </div>
-  <!-- ================= ENDE INHALT ================= -->
+    <div class="nz-sheet nz-demo">
+      <div class="nz-demo-start" id="demo-startleiste">
+        <p>Name eingeben, dann einen Satz im Text darunter markieren.</p>
+        <button type="button" class="nz-btn nz-btn--primary" id="demo-start" data-demo-start>Demo starten</button>
+      </div>
+
+      <!-- ================= INHALT HIER ERSETZEN ================= -->
+      <div data-kommentierbar id="content">
+        <h3>Ein Text zum Ausprobieren</h3>
+        <p>Dieser Absatz ist Platzhaltertext. Markier einen Satz daraus,
+        schreib einen Kommentar dazu und speichere ihn: Die Markierung bleibt
+        im Text stehen, die Notiz erscheint daneben. Ein Klick auf das eine
+        hebt das andere hervor — auch über mehrere Absätze und
+        <em>verschachtelte Elemente</em> hinweg.</p>
+        <p>Jede Markierung merkt sich den exakten Wortlaut, etwas Kontext
+        davor und danach sowie die Zeichenposition im Text. So findet ein
+        Kommentar beim Wiedereinlesen genau seine Stelle wieder —
+        vorausgesetzt, der Text bleibt zwischen den Runden derselbe.</p>
+        <p>Nicht nur Text lässt sich kommentieren: Mit „Element kommentieren“
+        wählst du eine ganze Box oder ein Bild, mit „Punkt anheften“ eine
+        genaue Stelle. Zum Schluss lädst du deine Kommentare als Datei
+        herunter; mehrere Dateien liest „Kommentare laden“ gemeinsam ein.</p>
+      </div>
+      <!-- ================= ENDE INHALT ================= -->
+    </div>
   </section>
 
-  <div class="nz-fuss">
+  <section class="nz-sec" id="funktionen" aria-labelledby="funktionen-titel">
+    <div class="nz-sec-head">
+      <p class="nz-sec-num">02 — Funktionen</p>
+      <h2 id="funktionen-titel">Was er kann</h2>
+      <p class="nz-sec-kicker">Zwei Dateien · kein Framework</p>
+    </div>
+    <ul class="nz-karten" role="list">
+      <li class="nz-karte">
+        <p class="nz-label">Markieren</p>
+        <h3>Textstellen, über Absätze hinweg</h3>
+        <p>Ein Wort, ein Satz oder eine Stelle über mehrere Elemente — jede
+        Markierung bekommt ihre Notiz am Rand.</p>
+      </li>
+      <li class="nz-karte">
+        <p class="nz-label">Elemente und Punkte</p>
+        <h3>Boxen, Bilder, genaue Stellen</h3>
+        <p>Ganze Elemente auswählen oder einen Punkt anheften, der beim
+        Umbruch mit seinem Element mitwandert.</p>
+      </li>
+      <li class="nz-karte">
+        <p class="nz-label">Zusammenführen</p>
+        <h3>Teilen ohne Server</h3>
+        <p>Jede Person lädt ihre Kommentare als Datei herunter. Gemeinsam
+        eingelesen stehen alle nebeneinander, Doppelte fallen heraus.</p>
+      </li>
+      <li class="nz-karte">
+        <p class="nz-label">Sammelstelle</p>
+        <h3>Auf Wunsch in eine Tabelle</h3>
+        <p>Mit einer Adresse melden sich neue Kommentare an ein Google Sheet
+        oder einen eigenen Endpunkt. Ohne Adresse bleibt alles im Browser.</p>
+      </li>
+      <li class="nz-karte">
+        <p class="nz-label">Zugänglich</p>
+        <h3>Hell, dunkel, vorlesbar</h3>
+        <p>Klare Fokusführung, Statusmeldungen, die Vorlesehilfen ansagen,
+        und ein Erscheinungsbild, das sich über CSS-Variablen anpassen lässt.</p>
+      </li>
+      <li class="nz-karte">
+        <p class="nz-label">Einsatz</p>
+        <h3>Statisch, WordPress, eigener Server</h3>
+        <p>Zwei Dateien neben die Seite legen, das Plugin installieren oder
+        einen Klon auf dem eigenen Server nachziehen lassen.</p>
+      </li>
+    </ul>
+  </section>
+
+  <section class="nz-sec" id="einbinden" aria-labelledby="einbinden-titel">
+    <div class="nz-sec-head">
+      <p class="nz-sec-num">03 — Einbinden</p>
+      <h2 id="einbinden-titel">So kommt er auf deine Seite</h2>
+      <p class="nz-sec-kicker">Drei Wege · ein Werkzeug</p>
+    </div>
+    <div class="nz-wege">
+      <article class="nz-sheet nz-weg">
+        <p class="nz-label">Statische Seite</p>
+        <h3>Zwei Dateien, ein Aufruf</h3>
+        <p>Stylesheet in den Kopf, Skript ans Ende — fertig.</p>
+<pre class="nz-code"><code>&lt;link rel="stylesheet"
+      href="kommentare.css"&gt;
+…
+&lt;script src="kommentare.js"&gt;
+&lt;/script&gt;
+&lt;script&gt;
+  Kommentare.init({
+    container: 'body',
+    notes: 'floating'
+  });
+&lt;/script&gt;</code></pre>
+        <a class="nz-btn nz-btn--leise" href="https://github.com/daimpad/kommentator/blob/main/TUTORIAL.md#2-in-eine-eigene-seite-einbinden">Anleitung</a>
+      </article>
+      <article class="nz-sheet nz-weg">
+        <p class="nz-label">WordPress</p>
+        <h3>Plugin hochladen, aktivieren</h3>
+        <p>Die ganze Seite ist kommentierbar, im Frontend wie im Backend.
+        Einstellungen ohne Code unter „Einstellungen → Kommentator“; neue
+        Fassungen meldet das Plugin danach selbst.</p>
+        <a class="nz-btn nz-btn--primary" href="https://github.com/daimpad/kommentator/releases/latest">Plugin laden</a>
+      </article>
+      <article class="nz-sheet nz-weg">
+        <p class="nz-label">Eigener Server</p>
+        <h3>Klon im Webroot</h3>
+        <p>Das Repository als Git-Klon auf den Server legen; ein GitHub-Webhook
+        zieht es nach jedem Push nach. Die Signatur wird geprüft, bevor
+        irgendetwas passiert.</p>
+        <a class="nz-btn nz-btn--leise" href="https://github.com/daimpad/kommentator/blob/main/TUTORIAL.md#auf-einen-eigenen-webserver-ausliefern">Anleitung</a>
+      </article>
+    </div>
+  </section>
+
+  <section class="nz-band" id="datenschutz" aria-labelledby="datenschutz-titel">
+    <div class="nz-band-innen">
+      <p class="nz-sec-num">04 — Datenschutz</p>
+      <h2 id="datenschutz-titel">Ohne Einstellung verlässt nichts den Browser.</h2>
+      <ul class="nz-fakten" role="list">
+        <li><strong>Kein Konto, keine Cookies.</strong> Kommentare leben im
+        Speicher der Sitzung, bis du sie herunterlädst.</li>
+        <li><strong>Keine IP-Adressen.</strong> Ist eine Sammelstelle
+        eingerichtet, geht nur eine Sitzungskennung mit, die mit dem Tab
+        verfällt.</li>
+        <li><strong>Saubere Exporte.</strong> Sitzungs- und Schlüsselparameter
+        aus der Adresse landen nicht in der Datei.</li>
+        <li><strong>Offener Quelltext.</strong> MIT-Lizenz, keine fremden
+        Skripte, keine fremden Schriftdienste.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="nz-sec" id="fragen" aria-labelledby="fragen-titel">
+    <div class="nz-sec-head">
+      <p class="nz-sec-num">05 — Fragen</p>
+      <h2 id="fragen-titel">Ehrliche Antworten</h2>
+      <p class="nz-sec-kicker">Auch, wofür er nicht taugt</p>
+    </div>
+    <div class="nz-fragen">
+      <details class="nz-frage">
+        <summary>Brauche ich einen Server?<span class="nz-frage-zeichen" aria-hidden="true"></span></summary>
+        <div class="nz-frage-antwort"><p>Nein. Zwei Dateien neben der Seite
+        genügen. Erst wenn Kommentare automatisch an einer Stelle
+        zusammenlaufen sollen, braucht es eine Gegenstelle — zum Beispiel ein
+        Google Sheet hinter einem kleinen Apps-Script.</p></div>
+      </details>
+      <details class="nz-frage">
+        <summary>Wie sehen andere meine Kommentare?<span class="nz-frage-zeichen" aria-hidden="true"></span></summary>
+        <div class="nz-frage-antwort"><p>Zeitversetzt: Alle laden ihre
+        Kommentare als Datei herunter, eine Person sammelt sie ein und liest
+        sie gemeinsam ein. Live erscheinen fremde Kommentare nicht — das ist
+        der Preis dafür, dass kein Server mitläuft.</p></div>
+      </details>
+      <details class="nz-frage">
+        <summary>Bleiben Kommentare beim Neuladen erhalten?<span class="nz-frage-zeichen" aria-hidden="true"></span></summary>
+        <div class="nz-frage-antwort"><p>Nein, mit Absicht: Im Browser wird
+        nichts dauerhaft gespeichert. Erst herunterladen, dann schließen —
+        später lässt sich die Datei wieder einlesen.</p></div>
+      </details>
+      <details class="nz-frage">
+        <summary>Was passiert, wenn sich der Text ändert?<span class="nz-frage-zeichen" aria-hidden="true"></span></summary>
+        <div class="nz-frage-antwort"><p>Ein Kommentar sucht seine Stelle
+        zuerst über die Position, dann über den Wortlaut. Wird ein Satz
+        umgeschrieben, kann eine Markierung ihren Halt verlieren. Am besten
+        kommentiert man deshalb einen festen Stand.</p></div>
+      </details>
+      <details class="nz-frage">
+        <summary>Schützt das Namensfeld die Seite?<span class="nz-frage-zeichen" aria-hidden="true"></span></summary>
+        <div class="nz-frage-antwort"><p>Nein. Es ordnet Kommentare einer
+        Person zu, mehr nicht. Wer den Zugang beschränken will, nutzt einen
+        Passwortschutz auf dem Server oder die Anmeldung von WordPress.</p></div>
+      </details>
+      <details class="nz-frage">
+        <summary>Wofür ist er nicht gedacht?<span class="nz-frage-zeichen" aria-hidden="true"></span></summary>
+        <div class="nz-frage-antwort"><p>Nicht als Ticketsystem (kein Status,
+        keine Zuständigkeit, keine Antworten), nicht als Echtzeit-Werkzeug und
+        nicht für Inhalte, die sich zwischen zwei Runden stark ändern. Für
+        all das gibt es Werkzeuge, die es besser können.</p></div>
+      </details>
+    </div>
+  </section>
+
+  </main>
+
+  <footer class="nz-fuss">
     <a href="https://nozilla.de" aria-label="nozilla">
       <svg class="nz-logo" viewBox="-6 -718 3054 758" fill="currentColor" role="img" aria-label="nozilla"><path d="M581 0 L332 0 L332 -97 L392 -97 L392 -254 C392 -293 386 -320 372 -337 C360 -354 340 -362 315 -362 C284 -362 261 -352 244 -334 C227 -314 219 -290 218 -259 L218 -97 L278 -97 L278 0 L29 0 L29 -97 L89 -97 L89 -353 L24 -353 L24 -451 L218 -451 L218 -382 C248 -434 296 -460 363 -460 C406 -460 443 -447 474 -422 C505 -397 521 -357 521 -304 L521 -97 L581 -97 Z M1076 -225 C1076 -154 1053 -97 1006 -54 C959 -11 900 10 828 10 C759 10 702 -10 658 -50 C615 -91 593 -147 593 -220 C593 -286 613 -343 653 -390 C693 -437 754 -461 835 -461 C916 -461 977 -438 1016 -390 C1056 -344 1076 -288 1076 -225 Z M943 -229 C943 -275 932 -309 911 -330 C890 -351 864 -362 833 -362 C800 -362 774 -350 754 -326 C736 -303 726 -270 726 -227 C726 -188 735 -156 752 -129 C770 -102 797 -89 832 -89 C865 -89 892 -102 912 -126 C933 -152 943 -186 943 -229 Z M1506 0 L1112 0 L1099 -68 L1341 -354 L1206 -354 L1186 -285 L1093 -293 L1109 -451 L1505 -451 L1515 -383 L1266 -97 L1411 -97 L1432 -168 L1534 -158 Z M1620 -531 L1620 -665 L1749 -665 L1749 -531 Z M1814 0 L1565 0 L1565 -97 L1625 -97 L1625 -353 L1560 -353 L1560 -451 L1754 -451 L1754 -97 L1814 -97 Z M2079 0 L1830 0 L1830 -97 L1890 -97 L1890 -590 L1825 -590 L1825 -688 L2019 -688 L2019 -97 L2079 -97 Z M2344 0 L2095 0 L2095 -97 L2155 -97 L2155 -590 L2090 -590 L2090 -688 L2284 -688 L2284 -97 L2344 -97 Z M2410 -419 C2449 -435 2482 -446 2508 -452 C2535 -457 2566 -460 2603 -460 C2652 -460 2694 -447 2729 -422 C2764 -397 2782 -358 2782 -307 L2782 -111 C2782 -88 2792 -76 2813 -76 C2819 -76 2825 -77 2832 -79 L2833 -11 C2807 3 2780 10 2752 10 C2693 10 2660 -20 2653 -79 L2653 -80 C2640 -57 2622 -37 2598 -18 C2575 1 2545 10 2508 10 C2475 10 2444 0 2414 -19 C2384 -38 2369 -72 2369 -119 C2369 -174 2391 -211 2436 -229 C2480 -247 2528 -256 2579 -256 C2608 -256 2632 -255 2653 -252 L2653 -267 C2653 -290 2650 -313 2644 -335 C2637 -357 2616 -368 2579 -368 C2566 -368 2554 -367 2542 -366 C2532 -364 2521 -360 2510 -355 L2493 -291 L2390 -302 Z M2653 -184 L2653 -190 C2642 -191 2632 -193 2620 -194 C2610 -195 2599 -196 2588 -196 C2565 -196 2545 -192 2528 -184 C2511 -175 2502 -159 2502 -134 C2502 -119 2506 -107 2514 -97 C2522 -87 2536 -82 2555 -82 C2578 -82 2599 -90 2618 -106 C2638 -123 2650 -149 2653 -184 Z"/>
   <path d="M2865 0 L2865 -163 L3018 -163 L3018 0 Z"/></svg>
     </a>
-    <span><a href="https://github.com/daimpad/kommentator">github.com/daimpad/kommentator</a></span>
-  </div>
+    <nav aria-label="Weiterführend">
+      <a href="https://github.com/daimpad/kommentator/blob/main/UEBERBLICK.md">Überblick</a>
+      <a href="https://github.com/daimpad/kommentator/blob/main/TUTORIAL.md">Tutorial</a>
+      <a href="https://github.com/daimpad/kommentator/blob/main/TECHNISCHE_DOKUMENTATION.md">Technik</a>
+      <a href="https://github.com/daimpad/kommentator/blob/main/LICENSE">MIT-Lizenz</a>
+    </nav>
+  </footer>
 
 </div>
 

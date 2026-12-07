@@ -30,11 +30,13 @@ const browser = await chromium.launch(launchOpts);
 const page = await browser.newPage({ viewport: { width: 1280, height: 1400 } });
 page.on("pageerror", (e) => console.log("  [pageerror]", e.message));
 
-// Demo lädt jetzt mit Namens-Modal; laden + Modal bestätigen (Autor „Gast").
-async function load() {
-  await page.goto(demoUrl);
-  await page.fill("#gate-name", "Gast");
-  await page.click("#gate-go");
+// Die Seite ist eine Landingpage: Das Namens-Modal öffnet sich erst mit
+// „Demo starten“. Laden = Seite öffnen, Demo starten, Modal bestätigen.
+async function load(p = page) {
+  await p.goto(demoUrl);
+  await p.click("#demo-start");
+  await p.fill("#gate-name", "Gast");
+  await p.click("#gate-go");
 }
 await load();
 
@@ -287,8 +289,14 @@ const leftover = await page.evaluate(() => ({
 check("destroy(): Aktionsleiste/Randspalte/Popover entfernt",
   leftover.toolbar === 0 && leftover.margin === 0 && leftover.compose === 0);
 
-// --- Namens-Modal: erscheint beim Laden, verschwindet nach „Übernehmen" ---
+// --- Namens-Modal: NICHT beim Laden, sondern mit „Demo starten“ ----------
 await page.goto(demoUrl); // bewusst OHNE load() – wir prüfen das Modal selbst
+const beimLaden = await page.evaluate(() => ({
+  gateZu: getComputedStyle(document.getElementById("gate")).display === "none",
+  noInstanz: typeof window.instanz === "undefined"
+}));
+check("Landingpage: kein Modal beim Laden", beimLaden.gateZu === true);
+await page.click("#demo-start");
 const gateBefore = await page.evaluate(() => {
   const g = document.getElementById("gate");
   return { visible: g && getComputedStyle(g).display !== "none", noInstanz: typeof window.instanz === "undefined" };
@@ -299,7 +307,7 @@ const gateAfter = await page.evaluate(() => ({
   hidden: getComputedStyle(document.getElementById("gate")).display === "none",
   hasInstanz: typeof window.instanz !== "undefined"
 }));
-check("Modal: erscheint beim Laden", gateBefore.visible === true);
+check("Modal: erscheint mit „Demo starten“", gateBefore.visible === true);
 check("Modal: Werkzeug startet erst nach Übernehmen", gateBefore.noInstanz === true);
 check("Modal: verschwindet nach Übernehmen", gateAfter.hidden === true && gateAfter.hasInstanz === true);
 
@@ -469,9 +477,7 @@ check("Overlay: Pin sitzt trotz body{position:relative;margin} korrekt (±2px)",
 
 // --- Regression: Druck im Floating-Notizen-Modus zeigt die Notizen ---
 const printPage = await browser.newPage({ viewport: { width: 1000, height: 700 } });
-await printPage.goto(demoUrl);
-await printPage.fill("#gate-name", "Gast");
-await printPage.click("#gate-go");
+await load(printPage);
 await printPage.evaluate(() => {
   window.instanz.destroy();
   window.instanz = window.Kommentare.init({ container: "#content", notes: "floating", autor: "Gast" });
@@ -543,6 +549,7 @@ await page.emulateMedia({ colorScheme: "light" });
 // Vorher stand dort schwarze Schrift auf fast schwarzer Fläche (1,16:1).
 await page.emulateMedia({ colorScheme: "dark" });
 await page.goto(demoUrl);
+await page.click("#demo-start");
 const gateDunkel = await page.evaluate(() => {
   const lum = (c) => {
     const m = c.match(/[\d.]+/g).map(Number);
@@ -1426,6 +1433,7 @@ check("Blöcke: Markdown-Überschriften bleiben einzeilig",
 
 // --- Exporte nehmen keine Sitzungs- oder Schlüsselparameter mit ----------
 await page.goto(demoUrl + "?page_id=42&_wpnonce=abc123&foo=bar&access_token=xyz&Passwort=geheim#anker");
+await page.click("#demo-start");
 await page.fill("#gate-name", "Gast");
 await page.click("#gate-go");
 await selectAndComment("Platzhaltertext", "Adressprobe");
@@ -1445,6 +1453,7 @@ check("Export: E-Mail-Text bereinigt", !adressen.mail || sauber(adressen.mail));
 
 // --- Fokus: Modal hält ihn, übergibt ihn, Menü und Ring --------------------
 await page.goto(demoUrl);
+await page.click("#demo-start");
 // Tab läuft im Modal im Kreis
 const imModal = [];
 for (let i = 0; i < 6; i++) {
@@ -1507,6 +1516,7 @@ const platz = await page.evaluate(() => {
   const rechts = (s.left + parseFloat(scs.borderLeftWidth) + spalte.clientWidth) - b.right;
   return { ok: links >= ringAussen - 0.5 && rechts >= ringAussen - 0.5, links, rechts, ringAussen };
 });
+if (platz && !platz.ok) console.log("  Randspalte:", JSON.stringify(platz));
 check("Fokusring: Randspalte lässt Platz für den ganzen Ring", !platz || platz.ok);
 
 // Auch das Eingabefeld: Im Fokus braucht es einen sichtbaren Ring (>= 3:1
@@ -1530,6 +1540,123 @@ const feldRahmen = await page.evaluate(async () => {
   return ring;
 });
 check("Fokusring: Eingabefeld zeigt einen Ring mit mindestens 3:1", feldRahmen >= 3);
+
+// === Landingpage ==========================================================
+
+// --- Esc schließt das selbst geöffnete Modal, ohne zu starten ------------
+await page.emulateMedia({ colorScheme: "light" });
+await page.goto(demoUrl);
+await page.focus("#demo-start");
+await page.keyboard.press("Enter");
+await page.keyboard.press("Escape");
+const nachEscape = await page.evaluate(() => ({
+  zu: getComputedStyle(document.getElementById("gate")).display === "none",
+  kein: typeof window.instanz === "undefined",
+  fokus: document.activeElement && document.activeElement.id
+}));
+check("Landing: Esc schließt das Modal ohne Start", nachEscape.zu && nachEscape.kein);
+check("Landing: Fokus kehrt zum Start-Knopf zurück", nachEscape.fokus === "demo-start");
+
+// --- „Demo ausprobieren“ im Aufmacher öffnet das Modal --------------------
+await page.click(".nz-cta [data-demo-start]");
+check("Landing: Knopf im Aufmacher öffnet das Modal", await page.evaluate(() =>
+  getComputedStyle(document.getElementById("gate")).display !== "none"));
+await page.keyboard.press("Escape");
+
+// --- Vorher markiert: Nach dem Namen öffnet sich das Feld für diese Stelle -
+await page.evaluate(() => {
+  const c = document.getElementById("content");
+  const w = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
+  let n; while ((n = w.nextNode())) if (n.nodeValue.indexOf("Platzhaltertext") !== -1) break;
+  const i = n.nodeValue.indexOf("Platzhaltertext");
+  const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + 15);
+  const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+  c.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+});
+const nachMarkieren = await page.evaluate(() =>
+  getComputedStyle(document.getElementById("gate")).display !== "none");
+check("Landing: Markieren vor dem Start öffnet das Modal", nachMarkieren);
+await page.fill("#gate-name", "Früh");
+await page.click("#gate-go");
+const fruehesFeld = await page.evaluate(() => ({
+  offen: !window.instanz._composeEl.classList.contains("kommentare-hidden"),
+  zitat: window.instanz.pending && window.instanz.pending.quote,
+  leiste: document.getElementById("demo-startleiste").hidden
+}));
+check("Landing: danach steht das Kommentarfeld für genau diese Stelle offen",
+  fruehesFeld.offen && fruehesFeld.zitat === "Platzhaltertext");
+check("Landing: Startleiste verschwindet nach dem Start", fruehesFeld.leiste === true);
+await page.evaluate(() => window.instanz._closeCompose());
+await page.click(".nz-cta [data-demo-start]");
+check("Landing: nach dem Start öffnet „Demo ausprobieren“ kein zweites Modal",
+  await page.evaluate(() => getComputedStyle(document.getElementById("gate")).display === "none"));
+
+// --- Umschalter im Seitenkopf: vor dem Start die Seite, danach auch das Werkzeug
+await page.goto(demoUrl);
+await page.click("#seite-theme");
+const kopfVorher = await page.evaluate(() => document.documentElement.getAttribute("data-theme"));
+check("Landing: Umschalter im Kopf schaltet die Seite", kopfVorher === "dark");
+await page.click("#demo-start");
+check("Landing: Modal-Umschalter zeigt denselben Stand", await page.evaluate(() =>
+  document.getElementById("gate-theme").textContent === "☀"));
+await page.fill("#gate-name", "Gast");
+await page.click("#gate-go");
+await page.click("#seite-theme");
+const kopfNachher = await page.evaluate(() => ({
+  seite: document.documentElement.getAttribute("data-theme"),
+  werkzeug: window.instanz._theme
+}));
+check("Landing: nach dem Start schaltet der Kopf auch das Werkzeug",
+  kopfNachher.seite === "light" && kopfNachher.werkzeug === "light");
+
+// --- Aufbau: eine h1, keine übersprungene Ebene, Anker führen ins Ziel -----
+const aufbau = await page.evaluate(() => {
+  const h = [...document.querySelectorAll("h1,h2,h3,h4,h5,h6")]
+    .filter((x) => !x.closest("#gate, [data-kommentare-ui]"))
+    .map((x) => +x.tagName[1]);
+  let sprung = false;
+  for (let i = 1; i < h.length; i++) if (h[i] - h[i - 1] > 1) sprung = true;
+  const anker = [...document.querySelectorAll('a[href^="#"]')].map((a) => a.getAttribute("href").slice(1));
+  return { h1: h.filter((x) => x === 1).length, sprung,
+           tote: anker.filter((id) => !document.getElementById(id)) };
+});
+check("Landing: genau eine h1", aufbau.h1 === 1);
+check("Landing: keine übersprungene Überschriftenebene", aufbau.sprung === false);
+check("Landing: alle Seitenanker haben ein Ziel", aufbau.tote.length === 0);
+
+// --- Telefon: nichts ragt seitlich hinaus, Überschrift passt --------------
+const telefon = await browser.newPage({ viewport: { width: 375, height: 667 }, isMobile: true, hasTouch: true });
+await telefon.goto(demoUrl);
+const schmal = await telefon.evaluate(() => {
+  const el = document.querySelector(".nz-cover h1");
+  const h1 = el.getBoundingClientRect();
+  // „Rückmeldungen“ muss auf EINER Zeile stehen — overflow-wrap würde es
+  // sonst mitten im Wort brechen: nichts ragt hinaus, aber es sieht kaputt aus.
+  const t = el.firstChild, i = t.nodeValue.indexOf("Rückmeldungen");
+  const r = document.createRange(); r.setStart(t, i); r.setEnd(t, i + 13);
+  const zeilen = new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size;
+  return { breite: document.documentElement.scrollWidth, fenster: innerWidth, h1rechts: h1.right, zeilen };
+});
+check("Telefon: keine waagerechte Bildlaufleiste", schmal.breite <= schmal.fenster);
+check("Telefon: Aufmacher-Überschrift bleibt im Bild", schmal.h1rechts <= schmal.fenster);
+check("Telefon: „Rückmeldungen“ bricht nicht mitten im Wort", schmal.zeilen === 1);
+await telefon.close();
+
+// --- Enger Bildschirm (200 % Zoom): Modal bleibt ganz erreichbar ---------
+const eng = await browser.newPage({ viewport: { width: 640, height: 400 } });
+await eng.goto(demoUrl);
+await eng.click("#demo-start");
+const engModal = await eng.evaluate(() => {
+  const g = document.getElementById("gate");
+  g.scrollTop = 0;
+  const box = g.querySelector(".gate-box").getBoundingClientRect();
+  g.scrollTop = g.scrollHeight;
+  const go = document.getElementById("gate-go").getBoundingClientRect();
+  return { oben: box.top, untenSichtbar: go.bottom <= innerHeight };
+});
+check("Eng: Modal beginnt nicht oberhalb des Bildes", engModal.oben >= 0);
+check("Eng: „Übernehmen“ ist per Scrollen erreichbar", engModal.untenSichtbar);
+await eng.close();
 
 await browser.close();
 const failed = results.filter((r) => !r[1]);
