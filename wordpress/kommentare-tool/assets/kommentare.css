@@ -301,6 +301,23 @@
    den Text schwerer lesbar machte. */
 .kommentare-note.kommentare-note-verwaist{border-style:dashed}
 .kommentare-note-hinweis{margin:.2rem 0 .35rem;font-size:.78rem;line-height:1.35;color:var(--k-soft)}
+/* Platz einer gelöschten Notiz: „Kommentar gelöscht — rückgängig“ */
+.kommentare-note.kommentare-note-geloescht{
+  display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap;
+  border-style:dashed;color:var(--k-soft);font-family:var(--k-ui);font-size:.82rem;cursor:default;
+}
+
+/* Die Stelle, die gerade kommentiert wird — nur solange das Feld offen ist.
+   Gestrichelt umrandet: noch nicht gespeichert. */
+.kommentare-scope mark.kommentare-vorlaeufig{
+  background:var(--k-mark);color:var(--k-mark-ink);padding:0;
+  outline:2px dashed var(--k-mark-edge);outline-offset:1px;
+  -webkit-box-decoration-break:clone;box-decoration-break:clone;
+}
+
+/* Telefon: Knopf „Kommentieren“ unter der fertigen Auswahl */
+.kommentare-auswahl{position:fixed;z-index:var(--k-z-ui);font-family:var(--k-ui)}
+.kommentare-auswahl .kommentare-btn{box-shadow:var(--k-shadow-lg)}
 .kommentare-note-element blockquote,
 .kommentare-note-point blockquote{font-family:var(--k-ui);font-style:normal;font-weight:600}
 
@@ -380,6 +397,13 @@
   outline:none;border-color:var(--k-focus);box-shadow:0 0 0 3px var(--k-accent-soft);
 }
 .kommentare-compose-row{display:flex;gap:.45rem;justify-content:flex-end;margin-top:.65rem}
+/* Welche Stelle gerade kommentiert wird (höchstens drei Zeilen) */
+.kommentare-compose-zitat{
+  margin:0 0 .5rem;font-family:var(--k-serif);font-size:.86rem;line-height:1.4;color:var(--k-soft);
+  overflow:hidden;overflow-wrap:anywhere;
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;
+}
+.kommentare-compose-zitat.kommentare-hidden{display:none!important}
 
 /* ---- Floating-Button + Menü (toolbarMode: 'floating') ---- */
 .kommentare-fab{
@@ -399,6 +423,11 @@
 .kommentare-panel{
   box-sizing:border-box;position:fixed;right:1.2rem;bottom:5.1rem;z-index:var(--k-z-ui);
   width:min(20rem,92vw);
+  /* Nie höher als der Platz über dem Menü-Knopf — sonst ragt das Menü auf
+     einem Telefon quer oder bei 200 % Zoom oben aus dem Bild, ohne dass man
+     hinkommt. Der Rest scrollt. dvh folgt der ein- und ausfahrenden
+     Adressleiste mobiler Browser; vh ist der Rückfall. */
+  max-height:calc(100vh - 6.3rem);max-height:calc(100dvh - 6.3rem);overflow:auto;
   background:var(--k-surface);border:1px solid var(--k-line);
   border-radius:var(--k-radius);box-shadow:var(--k-shadow-lg);padding:.55rem;
   font-family:var(--k-ui);
@@ -414,7 +443,8 @@
 .kommentare-panel .kommentare-count{align-self:flex-start}
 
 /* Schwebende Notizen: Panel breiter + scrollbar, Randspalte darin „entankert" */
-.kommentare-panel-notes{width:min(24rem,92vw);max-height:min(34rem,78vh);overflow:auto}
+.kommentare-panel-notes{width:min(24rem,92vw);
+  max-height:min(34rem,78vh,calc(100vh - 6.3rem));max-height:min(34rem,78dvh,calc(100dvh - 6.3rem));overflow:auto}
 .kommentare-panel .kommentare-margin{
   position:static!important;max-height:none!important;overflow:visible!important;
   margin-top:.5rem;padding:.4rem;
@@ -475,6 +505,19 @@
 .kommentare-status:empty{padding:0;box-shadow:none}
 .kommentare-status.is-sichtbar{opacity:1;transform:translate(-50%,0)}
 
+/* ---- Tippziele: auf Touch-Geräten mindestens 44 × 44 px ----
+   Mit dem Finger trifft man kleinere Ziele schlecht (WCAG 2.5.5). Die
+   Nummern an Elementen und Punkten bleiben optisch klein; ihre Trefferfläche
+   wächst unsichtbar über ein Pseudo-Element. */
+@media(pointer:coarse){
+  .kommentare-scope .kommentare-btn{min-height:44px}
+  .kommentare-scope .kommentare-btn.kommentare-icon{min-width:44px}
+  .kommentare-scope .kommentare-help-close{width:44px;height:44px}
+  .kommentare-el-badge::after,
+  .kommentare-point-mark::after{content:"";position:absolute;left:50%;top:50%;
+    width:44px;height:44px;transform:translate(-50%,-50%)}
+}
+
 /* ---- Hilfsklassen ---- */
 .kommentare-hidden{display:none!important}
 
@@ -501,7 +544,7 @@
   }
   .kommentare-fab,.kommentare-panel,.kommentare-compose,.kommentare-help,
   .kommentare-gutter,.kommentare-toolbar,.kommentare-note-actions,
-  .kommentare-mode-toggle,.kommentare-hover,.kommentare-status{display:none!important}
+  .kommentare-mode-toggle,.kommentare-hover,.kommentare-status,.kommentare-auswahl{display:none!important}
   /* Schwebende Notizen: das Panel enthält die Notizliste — im Druck als
      normaler Block ans Seitenende setzen (nur die Werkzeugleiste bleibt aus) */
   .kommentare-panel.kommentare-panel-notes{

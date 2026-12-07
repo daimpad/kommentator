@@ -497,6 +497,43 @@ Die Texte heißen `meldung…` (z. B. `meldungGespeichert`,
 `meldungGeladenMehr` mit Platzhalter `{n}`) und lassen sich wie alle anderen
 über `texte` ersetzen.
 
+Im Element- und Punkt-Modus steht die Statuszeile, solange der Modus läuft:
+erst der Hinweis (`hinweisElement` / `hinweisPunkt`), wie es weitergeht, beim
+Ansteuern per Tastatur dann das jeweilige Element („Element 3/12: p „…““).
+Mit dem Ende des Modus verschwindet sie.
+
+### Löschen und rückgängig
+
+Gelöscht wird sofort — an der Stelle der Notiz bleibt aber für zehn Sekunden
+eine Zeile `kommentare-note-geloescht` mit „Kommentar gelöscht“ und dem Knopf
+„rückgängig“ (`rueckgaengig`), und der Fokus liegt auf diesem Knopf statt auf
+`<body>`. Solange der Fokus in der Zeile steht, verschwindet sie nicht.
+Rückgängig setzt Kommentar und Markierung wieder ein, fokussiert die Notiz,
+ruft `onCreate` und meldet der Sammelstelle `wiederhergestellt`.
+
+### Während des Schreibens
+
+Das Eingabefeld zitiert die Stelle (`kommentare-compose-zitat`, zugleich
+`aria-describedby` des Feldes). Im Text bleibt sie markiert —
+`mark.kommentare-vorlaeufig`, gestrichelt umrandet, ohne Tab-Halt und nicht
+als Kommentar gezählt; „Abbrechen“ stellt den Text unverändert wieder her. Bei
+Element und Punkt bleibt der Umriss bzw. die Punktmarke stehen.
+
+### Tastatur und Telefon
+
+| | Maus | Tastatur | Telefon |
+|---|---|---|---|
+| Text | markieren, loslassen — auch außerhalb des Bereichs (die Auswahl wird auf ihn zugeschnitten) | Umschalt + Pfeiltasten (Caret-Browsing, F7), Umschalt loslassen | Auswahl ziehen, dann „Kommentieren“ (`kommentare-auswahl`) antippen |
+| Element / Punkt | Modus-Knopf, dann anklicken | Modus-Knopf, ↓/↑ steuert Elemente an, Enter wählt (Punkt: Mitte), Esc beendet und setzt den Fokus zurück | wie Maus |
+
+Auf dem Telefon öffnet das Feld nicht schon beim ersten Loslassen — sonst
+ließe sich die Auswahl nie über das erste Wort hinaus ziehen. Der Knopf liegt
+unter der Auswahl, weil iOS und Android ihr eigenes Menü darüber legen.
+
+Per Tastatur ansteuerbar sind Inhaltselemente (`h1`–`h6`, `p`, `li`,
+`blockquote`, `pre`, `figure`, `img`, `table`, `td`, `a`, `button` …) in
+Dokumentreihenfolge; der erste Druck beginnt beim ersten Element im Bild.
+
 ### Entwürfe
 
 Ein getippter, noch nicht gespeicherter Kommentar wird nicht überschrieben:
@@ -692,7 +729,8 @@ Release" → Run workflow** mit der Version.
 
 Headless-Akzeptanztest (Playwright). Deckt alle Abnahmekriterien plus
 Bearbeiten, i18n, `onChange`, prefix/suffix-Disambiguierung, A11y-Attribute,
-Floating-Menü, ziehbare Spalte und das Demo-Modal ab.
+Floating-Menü, ziehbare Spalte und das Demo-Modal ab — dazu Tastatur-
+Bedienung, Telefon (Touch, Tippziele) und enge Ansichten (quer, 200 % Zoom).
 
 ```bash
 npm install            # installiert playwright (devDependency)
@@ -714,6 +752,17 @@ CHROMIUM_PATH=/pfad/zu/chrome node test/acceptance.mjs
 - Sichtbarer Tastatur-Fokus überall; `prefers-reduced-motion` respektiert.
 - Markierungen sind fokussierbar (`role="button"`, `tabindex`, `aria-label`) und
   per Enter/Space aktivierbar; Notizen ebenso.
+- Alles geht ohne Maus: Text, Element und Punkt kommentieren (siehe „Tastatur
+  und Telefon“), bearbeiten, löschen und rückgängig machen.
+- Sichtbarer Name = vorgelesener Name (WCAG 2.5.3): Die Modus-Knöpfe tragen
+  kein abweichendes `aria-label`, ihren Zustand `aria-pressed`. „bearbeiten“,
+  „löschen“ und „rückgängig“ hängen an den sichtbaren Namen den Anfang des
+  Kommentars an — zehnmal „löschen“ in der Knopfliste hilft niemandem.
+- Tippziele auf Touch-Geräten (`pointer: coarse`) mindestens 44 × 44 px; die
+  Nummern an Elementen und Punkten bekommen eine unsichtbar größere
+  Trefferfläche.
+- Das Menü ist nie höher als der Platz über dem Menü-Knopf und scrollt sonst —
+  auch auf einem Telefon quer und bei 200 % Zoom.
 - Modale (Hilfe, Info) schließen per ×, Escape und Klick auf den Hintergrund.
 - Responsiv bis mobil (Randspalte klappt unter den Text).
 

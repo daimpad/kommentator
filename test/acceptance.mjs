@@ -1762,6 +1762,302 @@ for (const [name, neutral] of [["Werkzeug allein", true], ["Demo-Seite", false]]
     helligkeit(f.mark) > 0.6 && helligkeit(f.markText) < 0.2);
 }
 
+// === Paket 3: Tastatur und Telefon ======================================
+{ // eigener Gültigkeitsbereich: Namen wie nachLoeschen gibt es oben schon
+
+// Auswahl im #content setzen, ohne ein Ereignis auszulösen.
+async function auswaehlen(p, exact) {
+  await p.evaluate((exact) => {
+    const c = document.getElementById("content");
+    const w = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
+    let n, full = "", map = [];
+    while ((n = w.nextNode())) { map.push([full.length, n]); full += n.nodeValue; }
+    const i = full.indexOf(exact);
+    if (i < 0) throw new Error("nicht gefunden: " + exact);
+    const at = (off) => { let prev = map[0]; for (const m of map) { if (off < m[0]) break; prev = m; } return [prev[1], off - prev[0]]; };
+    const [a, ao] = at(i), [b, bo] = at(i + exact.length);
+    const r = document.createRange(); r.setStart(a, ao); r.setEnd(b, bo);
+    const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+  }, exact);
+}
+const composeOffen = (p = page) => p.evaluate(() =>
+  !document.querySelector(".kommentare-compose").classList.contains("kommentare-hidden"));
+
+// --- #17: Die Stelle bleibt beim Schreiben sichtbar -----------------------
+await load();
+const vorherHtml = await page.evaluate(() => document.getElementById("content").innerHTML);
+await auswaehlen(page, "Platzhaltertext");
+await page.evaluate(() => document.getElementById("content").dispatchEvent(new MouseEvent("mouseup", { bubbles: true })));
+const beimSchreiben = await page.evaluate(() => {
+  const z = document.querySelector(".kommentare-compose-zitat");
+  const ta = document.querySelector(".kommentare-compose textarea");
+  const v = document.querySelectorAll("#content mark.kommentare-vorlaeufig");
+  return { zitat: z.textContent, sichtbar: !z.classList.contains("kommentare-hidden"),
+    beschreibt: ta.getAttribute("aria-describedby") === z.id,
+    vorlaeufig: Array.from(v).map((m) => m.textContent).join(""),
+    zaehltNicht: document.querySelectorAll("#content mark.kommentare-mark").length === 0 };
+});
+check("Schreiben: Feld zitiert die Stelle", beimSchreiben.zitat === "„Platzhaltertext“" && beimSchreiben.sichtbar);
+check("Schreiben: Zitat beschreibt das Feld (aria-describedby)", beimSchreiben.beschreibt);
+check("Schreiben: Stelle bleibt markiert (vorläufig)", beimSchreiben.vorlaeufig === "Platzhaltertext");
+check("Schreiben: vorläufige Markierung zählt nicht als Kommentar", beimSchreiben.zaehltNicht);
+await page.click(".kommentare-compose .kommentare-btn:first-of-type"); // Abbrechen
+const nachAbbruch = await page.evaluate(() => document.getElementById("content").innerHTML);
+check("Schreiben: Abbrechen stellt den Text unverändert wieder her", nachAbbruch === vorherHtml);
+await selectAndComment("Platzhaltertext", "Jetzt gespeichert");
+check("Schreiben: nach dem Speichern nur die echte Markierung",
+  (await page.locator("#content mark.kommentare-vorlaeufig").count()) === 0 &&
+  (await page.locator("#content mark.kommentare-mark").count()) === 1);
+
+const elementSichtbar = await page.evaluate(() => {
+  const inst = window.instanz;
+  inst._selectElement(document.querySelectorAll("#content p")[1]);
+  const hover = document.querySelector(".kommentare-hover");
+  const an = hover && !hover.classList.contains("kommentare-hidden");
+  const zitat = document.querySelector(".kommentare-compose-zitat").textContent;
+  inst._closeCompose();
+  return { an, zitat, aus: hover.classList.contains("kommentare-hidden") };
+});
+check("Schreiben: gewähltes Element bleibt umrandet", elementSichtbar.an && elementSichtbar.aus);
+check("Schreiben: Feld zitiert das Element", /^⬚ p: „/.test(elementSichtbar.zitat));
+
+// Erst ein Element wählen (ohne zu tippen), dann doch Text markieren:
+// Gespeichert werden muss ein TEXT-Kommentar, nicht der Element-Kommentar.
+const wechsel = await page.evaluate(() => {
+  const inst = window.instanz;
+  inst._selectElement(document.querySelectorAll("#content p")[2]);
+  return inst.annos.size;
+});
+await auswaehlen(page, "Zeichenposition im Text");
+await page.evaluate(() => document.getElementById("content").dispatchEvent(new MouseEvent("mouseup", { bubbles: true })));
+await page.fill(".kommentare-compose textarea", "Doch zum Text");
+await page.click(".kommentare-compose-row .kommentare-btn:last-child");
+const gewechselt = await page.evaluate(() => [...window.instanz.annos.values()].find((a) => a.body === "Doch zum Text"));
+check("Schreiben: von Element auf Text gewechselt -> Text-Kommentar", gewechselt && gewechselt.kind === "text");
+await page.evaluate((n) => { const i = window.instanz; [...i.annos.values()].filter((a) => a.body === "Doch zum Text").forEach((a) => i._removeAnno(a.id)); }, wechsel);
+await page.evaluate(() => document.querySelectorAll(".kommentare-note-geloescht").forEach((z) => z.remove()));
+
+// --- #5: Löschen lässt sich zurücknehmen, Fokus bleibt an Ort und Stelle ---
+const loeschKnopf = page.locator('.kommentare-note-actions button[aria-label^="löschen: Jetzt gespeichert"]');
+check("Namen: löschen-Knopf trägt den Kommentar im Namen", (await loeschKnopf.count()) === 1);
+await loeschKnopf.focus();
+await page.keyboard.press("Enter");
+const nachLoeschen = await page.evaluate(() => ({
+  annos: window.instanz.annos.size,
+  marks: document.querySelectorAll("#content mark.kommentare-mark").length,
+  zeile: !!document.querySelector(".kommentare-note-geloescht"),
+  fokus: document.activeElement && document.activeElement.textContent,
+  fokusInZeile: !!(document.activeElement && document.activeElement.closest(".kommentare-note-geloescht"))
+}));
+check("Löschen: Kommentar und Markierung weg", nachLoeschen.annos === 0 && nachLoeschen.marks === 0);
+check("Löschen: Zeile „gelöscht – rückgängig“ an der Stelle der Notiz", nachLoeschen.zeile);
+check("Löschen: Fokus auf „rückgängig“ statt auf <body>", nachLoeschen.fokusInZeile && nachLoeschen.fokus === "rückgängig");
+await page.keyboard.press("Enter");
+await page.waitForTimeout(80);
+const nachUndo = await page.evaluate(() => ({
+  annos: window.instanz.annos.size,
+  mark: Array.from(document.querySelectorAll("#content mark.kommentare-mark")).map((m) => m.textContent).join(""),
+  zeile: !!document.querySelector(".kommentare-note-geloescht"),
+  fokusNotiz: !!(document.activeElement && document.activeElement.classList.contains("kommentare-note")),
+  status: document.querySelector(".kommentare-status").textContent
+}));
+check("Rückgängig: Kommentar und Markierung wieder da", nachUndo.annos === 1 && nachUndo.mark === "Platzhaltertext");
+check("Rückgängig: Fokus auf der Notiz, Zeile weg", nachUndo.fokusNotiz && !nachUndo.zeile);
+check("Rückgängig: Statusmeldung", /wiederhergestellt/.test(nachUndo.status));
+// Die Zeile verschwindet nicht unter dem Fokus weg
+const bleibtUnterFokus = await page.evaluate(async () => {
+  const inst = window.instanz;
+  const echt = window.setTimeout;
+  let aufraeumen = null;
+  window.setTimeout = function (f, ms) { if (ms === 10000) { aufraeumen = f; return 0; } return echt(f, ms); };
+  inst._removeAnno([...inst.annos.keys()][0]);
+  window.setTimeout = echt;
+  const zeile = document.querySelector(".kommentare-note-geloescht");
+  aufraeumen();                                   // Zeit ist um, Fokus steht noch drin
+  const nochDa = !!zeile.parentNode;
+  document.querySelector(".kommentare-el-toggle").focus(); // Fokus geht weiter
+  await new Promise((r) => echt(r, 20));
+  return { nochDa, danachWeg: !zeile.parentNode };
+});
+check("Rückgängig: Zeile bleibt, solange der Fokus darin steht", bleibtUnterFokus.nochDa && bleibtUnterFokus.danachWeg);
+
+// --- #12: Tastatur ----------------------------------------------------------
+// Umschalt loslassen beendet eine Tastatur-Auswahl wie das Loslassen der Maus
+await load();
+await auswaehlen(page, "Zeichenposition im Text");
+await page.keyboard.down("Shift");
+await page.keyboard.up("Shift");
+check("Tastatur: Umschalt loslassen öffnet das Feld zur Auswahl",
+  (await composeOffen()) && (await page.evaluate(() => window.instanz.pending && window.instanz.pending.quote)) === "Zeichenposition im Text");
+await page.evaluate(() => window.instanz._closeCompose());
+
+// Über den Rand hinausgezogen: losgelassen wird außerhalb des Containers
+const ziehen = await page.evaluate(() => {
+  const c = document.getElementById("content");
+  const p = c.querySelectorAll("p")[1];
+  const t = p.firstChild;
+  c.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+  const r = document.createRange(); r.setStart(t, 0);
+  const draussen = document.querySelector("footer") || document.body.lastElementChild;
+  r.setEnd(draussen, 0);
+  const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+  draussen.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+  const pend = window.instanz.pending;
+  return { offen: !document.querySelector(".kommentare-compose").classList.contains("kommentare-hidden"),
+    beginn: pend && pend.quote.slice(0, 12), absatz: p.textContent.trim().slice(0, 12),
+    ende: pend && pend.end === window.instanz._plainText().trimEnd().length };
+});
+check("Maus: über den Rand gezogen öffnet trotzdem, auf den Container zugeschnitten",
+  ziehen.offen && ziehen.beginn === ziehen.absatz && ziehen.ende);
+await page.evaluate(() => window.instanz._closeCompose());
+
+// Element-Modus ohne Maus
+await page.locator(".kommentare-el-toggle").focus();
+await page.keyboard.press("Enter");
+const hinweis = await page.evaluate(() => new Promise((r) => setTimeout(() =>
+  r(document.querySelector(".kommentare-status").textContent), 80)));
+check("Element-Modus: Hinweis, wie es weitergeht", /↓\/↑/.test(hinweis) && /Esc/.test(hinweis));
+await page.keyboard.press("ArrowDown");
+const erstes = await page.evaluate(() => window.instanz._kandidaten().indexOf(window.instanz._kbZiel));
+await page.keyboard.press("ArrowDown");
+const zweites = await page.evaluate(() => window.instanz._kandidaten().indexOf(window.instanz._kbZiel));
+await page.keyboard.press("ArrowUp");
+const zurueck = await page.evaluate(() => window.instanz._kandidaten().indexOf(window.instanz._kbZiel));
+await page.keyboard.press("ArrowDown");
+check("Element-Modus: ↓ springt zum nächsten, ↑ zurück", erstes >= 0 && zweites === erstes + 1 && zurueck === erstes);
+await page.waitForTimeout(80); // Statuszeile setzt ihren Text nach 30 ms
+const angesteuert = await page.evaluate(() => {
+  const z = window.instanz._kbZiel, h = document.querySelector(".kommentare-hover");
+  const a = z.getBoundingClientRect(), b = h.getBoundingClientRect();
+  return { tag: z.tagName, deckt: Math.abs(a.left - b.left) < 2 && Math.abs(a.top - b.top) < 2 && !h.classList.contains("kommentare-hidden"),
+    status: document.querySelector(".kommentare-status").textContent };
+});
+check("Element-Modus: ↓ steuert ein Element an, Umriss liegt darauf", angesteuert.deckt);
+check("Element-Modus: Ansage nennt das Element", /^Element \d+\/\d+: /.test(angesteuert.status));
+await page.keyboard.press("Enter");
+const gewaehlt = await page.evaluate(() => ({ offen: !document.querySelector(".kommentare-compose").classList.contains("kommentare-hidden"),
+  tag: window.instanz.pendingEl && window.instanz.pendingEl.tag, fokus: document.activeElement.tagName }));
+check("Element-Modus: Enter wählt und öffnet das Feld", gewaehlt.offen && gewaehlt.tag === angesteuert.tag.toLowerCase() && gewaehlt.fokus === "TEXTAREA");
+await page.keyboard.type("Per Tastatur");
+await page.keyboard.press("Control+Enter");
+check("Element-Modus: per Tastatur gespeichert",
+  await page.evaluate(() => [...window.instanz.annos.values()].some((a) => a.kind === "element" && a.body === "Per Tastatur")));
+
+// Punkt-Modus ohne Maus: Pin in die Mitte des Elements
+await page.locator(".kommentare-point-toggle").focus();
+await page.keyboard.press("Enter");
+await page.keyboard.press("ArrowDown");
+await page.keyboard.press("Enter");
+const pin = await page.evaluate(() => window.instanz.pendingPoint && [window.instanz.pendingPoint.rx, window.instanz.pendingPoint.ry]);
+check("Punkt-Modus: per Tastatur in die Mitte geheftet", pin && Math.abs(pin[0] - 0.5) < 0.01 && Math.abs(pin[1] - 0.5) < 0.01);
+await page.evaluate(() => window.instanz._closeCompose());
+
+// Esc beendet und gibt den Fokus an den Modus-Knopf zurück
+await page.locator(".kommentare-el-toggle").focus();
+await page.keyboard.press("Enter");
+await page.waitForTimeout(80);
+await page.keyboard.press("Escape");
+await page.waitForTimeout(80);
+const nachEsc = await page.evaluate(() => ({ modus: window.instanz._mode,
+  fokus: document.activeElement.classList.contains("kommentare-el-toggle"),
+  status: document.querySelector(".kommentare-status").textContent }));
+check("Element-Modus: Esc beendet, Fokus zurück am Knopf, Hinweis weg",
+  nachEsc.modus === null && nachEsc.fokus && nachEsc.status === "");
+
+// --- #18: Namen ---------------------------------------------------------------
+const namen = await page.evaluate(() => {
+  const e = document.querySelector(".kommentare-el-toggle"), p = document.querySelector(".kommentare-point-toggle");
+  return { e: e.getAttribute("aria-label"), p: p.getAttribute("aria-label"), ePressed: e.getAttribute("aria-pressed") };
+});
+check("Namen: Modus-Knöpfe ohne abweichendes aria-label (WCAG 2.5.3)", namen.e === null && namen.p === null && namen.ePressed === "false");
+
+// --- #13 + #19: Telefon ------------------------------------------------------
+const tel = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+tel.on("pageerror", (e) => console.log("  [pageerror]", e.message));
+await load(tel);
+await tel.waitForFunction(() => window.instanz);
+await tel.evaluate(() => document.getElementById("content").dispatchEvent(new Event("touchstart", { bubbles: true })));
+await auswaehlen(tel, "Platzhaltertext");      // erstes Loslassen: ein Wort
+await tel.evaluate(() => document.getElementById("content").dispatchEvent(new Event("touchend", { bubbles: true })));
+await tel.waitForTimeout(250);
+const nachWort = await tel.evaluate(() => {
+  const k = document.querySelector(".kommentare-auswahl");
+  return { feld: !document.querySelector(".kommentare-compose").classList.contains("kommentare-hidden"),
+    knopf: !k.classList.contains("kommentare-hidden") };
+});
+check("Telefon: erstes Loslassen öffnet das Feld nicht", !nachWort.feld);
+check("Telefon: Knopf „Kommentieren“ erscheint an der Auswahl", nachWort.knopf);
+// Auswahl erweitern (Ziehgriffe) — der Knopf folgt
+const satz = await tel.evaluate(() => {
+  const p = document.querySelector("#content p");
+  return p.textContent.trim().split(/(?<=[.!?])\s/)[0];
+});
+await auswaehlen(tel, satz);
+await tel.waitForTimeout(250);
+const lage = await tel.evaluate(() => {
+  const k = document.querySelector(".kommentare-auswahl").getBoundingClientRect();
+  const s = getSelection().getRangeAt(0).getBoundingClientRect();
+  const b = document.querySelector(".kommentare-auswahl-knopf").getBoundingClientRect();
+  return { unter: k.top >= s.bottom, imBild: k.left >= 0 && k.right <= innerWidth && k.bottom <= innerHeight, hoehe: b.height };
+});
+check("Telefon: Knopf liegt unter der Auswahl und im Bild", lage.unter && lage.imBild);
+await tel.tap(".kommentare-auswahl-knopf");
+await tel.waitForTimeout(100);
+const nachTipp = await tel.evaluate(() => ({ offen: !document.querySelector(".kommentare-compose").classList.contains("kommentare-hidden"),
+  quote: window.instanz.pending && window.instanz.pending.quote,
+  knopfWeg: document.querySelector(".kommentare-auswahl").classList.contains("kommentare-hidden") }));
+check("Telefon: Antippen öffnet das Feld mit der ganzen Auswahl", nachTipp.offen && nachTipp.quote === satz && nachTipp.knopfWeg);
+await tel.fill(".kommentare-compose textarea", "Vom Telefon");
+await tel.tap(".kommentare-compose-row .kommentare-btn:last-child");
+await tel.waitForTimeout(100);
+
+// Tippziele: alles Bedienbare des Werkzeugs mindestens 44 × 44 px
+await tel.evaluate(() => { const i = window.instanz; i._selectElement(document.querySelectorAll("#content p")[1]);
+  i._composeText.value = "Element"; i._saveComment(); });
+const kleinMessen = (nurIn) => tel.evaluate((nurIn) => {
+  const zuKlein = [];
+  const ziele = document.querySelectorAll(
+    ".kommentare-scope button, .kommentare-scope [role=button]:not(mark), .kommentare-el-badge, .kommentare-point-mark");
+  ziele.forEach((e) => {
+    if (nurIn && !e.closest(nurIn)) return;
+    const b = e.getBoundingClientRect();
+    if (!b.width || !b.height || e.closest(".kommentare-hidden")) return;
+    // Trefferfläche: Mitte ± 21 px muss noch das Element treffen
+    const cx = b.left + b.width / 2, cy = b.top + b.height / 2;
+    const trifft = (x, y) => { const t = document.elementFromPoint(x, y); return t && (t === e || e.contains(t)); };
+    if (!trifft(cx, cy)) return; // verdeckt — gerade nicht antippbar
+    const ok = (b.width >= 43.5 && b.height >= 43.5) || (trifft(cx - 21, cy) && trifft(cx + 21, cy) && trifft(cx, cy - 21) && trifft(cx, cy + 21));
+    if (!ok) zuKlein.push((e.textContent || e.className).trim().slice(0, 20) + " " + Math.round(b.width) + "×" + Math.round(b.height));
+  });
+  return zuKlein;
+}, nurIn);
+const kleinSeite = await kleinMessen(null);          // Notizen, Nummern, Pins
+await tel.evaluate(() => document.querySelector(".kommentare-fab").click());
+await tel.waitForTimeout(150);
+const klein = kleinSeite.concat(await kleinMessen(".kommentare-panel")); // Menü
+check("Telefon: alle Tippziele mindestens 44 px" + (klein.length ? " (" + klein.join(", ") + ")" : ""), klein.length === 0);
+await tel.close();
+
+// --- #14: Telefon quer / 200 % Zoom: Menü bleibt im Bild und scrollt ------
+for (const vp of [{ width: 667, height: 375 }, { width: 640, height: 360 }]) {
+  const q = await browser.newPage({ viewport: vp });
+  await load(q);
+  await q.waitForFunction(() => window.instanz);
+  await q.evaluate(() => document.querySelector(".kommentare-fab").click());
+  await q.waitForTimeout(150);
+  const m = await q.evaluate(() => {
+    const p = document.querySelector(".kommentare-panel"), b = p.getBoundingClientRect();
+    const letzter = p.querySelectorAll("button"); const l = letzter[letzter.length - 1];
+    l.scrollIntoView({ block: "nearest" });
+    const lb = l.getBoundingClientRect();
+    return { oben: b.top >= 0, unten: b.bottom <= innerHeight, erreichbar: lb.top >= b.top - 1 && lb.bottom <= b.bottom + 1 };
+  });
+  check("Eng " + vp.width + "×" + vp.height + ": Menü im Bild, letzter Knopf erreichbar", m.oben && m.unten && m.erreichbar);
+  await q.close();
+}
+
+}
+
 // === Landingpage ==========================================================
 
 // --- Esc schließt das selbst geöffnete Modal, ohne zu starten ------------

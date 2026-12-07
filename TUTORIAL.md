@@ -102,11 +102,13 @@ Alle Optionen: [Technische Dokumentation](TECHNISCHE_DOKUMENTATION.md).
 
 | Aktion | So geht’s |
 |---|---|
-| **Markieren & kommentieren** | Textstelle mit Maus/Touch markieren → Text eingeben → Speichern |
-| **Element kommentieren** | Knopf „Element kommentieren“ über den Notizen → Box/Bild anklicken → Text eingeben |
-| **Punkt anheften** | Knopf „Punkt anheften“ über den Notizen → genaue Stelle anklicken → Text eingeben |
+| **Markieren & kommentieren** | Textstelle mit der Maus markieren → Text eingeben → Speichern. Das Feld zitiert die Stelle, und sie bleibt markiert, solange du schreibst |
+| **… auf dem Telefon** | Auswahl ziehen, bis sie passt → „Kommentieren“ unter der Auswahl antippen |
+| **… mit der Tastatur** | Umschalt + Pfeiltasten (Caret-Browsing, F7) → Umschalt loslassen |
+| **Element kommentieren** | Knopf „Element kommentieren“ über den Notizen → Box/Bild anklicken → Text eingeben. Ohne Maus: ↓/↑ steuert an, Enter wählt, Esc beendet |
+| **Punkt anheften** | Knopf „Punkt anheften“ über den Notizen → genaue Stelle anklicken → Text eingeben. Ohne Maus wie oben; der Punkt sitzt dann in der Mitte des Elements |
 | **Notiz ↔ Markierung** | Klick auf eine Markierung, ein Element-Badge oder eine Notiz hebt beide hervor |
-| **Bearbeiten / Löschen** | Bei den eigenen Notizen über „bearbeiten“ / „löschen“ — auch per Tastatur |
+| **Bearbeiten / Löschen** | Bei den eigenen Notizen über „bearbeiten“ / „löschen“ — auch per Tastatur. Nach dem Löschen steht für zehn Sekunden „rückgängig“ an derselben Stelle |
 | **Entwurf verwerfen** | „Abbrechen“, oder zweimal Esc — ein einzelnes Esc warnt nur, damit getippter Text nicht aus Versehen verschwindet |
 | **Notizspalte breiter ziehen** | Am Griff zwischen Text und Notizen ziehen |
 | **Alle Funktionen** | Button **☰ unten rechts** öffnet das Menü |

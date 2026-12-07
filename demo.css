@@ -460,7 +460,7 @@ body{
 /* Die leise Stufe: weiß mit gestrichelter Linie (Regel 17) — nie durchsichtig */
 .nz-btn--leise,.nz-btn--leise:hover{border-style:dashed}
 .kommentare-scope .kommentare-btn{padding:var(--nz-space-3) 18px}
-.kommentare-scope .kommentare-btn.kommentare-icon{padding:var(--nz-space-3);min-width:auto}
+.kommentare-scope .kommentare-btn.kommentare-icon{padding:var(--nz-space-3)}
 .kommentare-fab{width:56px;height:56px;padding:0;font-size:var(--nz-text-lg)}
 .kommentare-scope .kommentare-note-actions .kommentare-btn{
   padding:9px 14px;font-size:var(--nz-text-xs);box-shadow:3px 3px 0 0 var(--nz-schatten);
