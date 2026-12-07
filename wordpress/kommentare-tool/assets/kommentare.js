@@ -82,6 +82,7 @@
     meldungEscNochmal:  "Noch einmal Esc verwirft den Entwurf",
     markierungAria:     "Kommentar",        // Präfix für aria-label der Markierung
     notizSpringt:       "zur Markierung springen",
+    stelleFehlt:        "Stelle nicht gefunden — der Text hat sich wohl geändert",
     von:                "von",
     hilfeBtn:           "?",
     hilfeAria:          "Hilfe anzeigen",
@@ -874,6 +875,11 @@
     /* ---- Element- & Punkt-Kommentare --------------------------------- */
     _elementTargetFrom: function (t) {
       if (!t || t.nodeType !== 1) return null;
+      // Die eigene Textmarkierung ist kein Element der Seite: Ein Kommentar
+      // auf ihr hinge an einem <mark>, das mit dem Löschen der Text-Notiz
+      // verschwindet. Also das Element darum wählen.
+      while (t && t.matches && t.matches("mark.kommentare-mark")) t = t.parentElement;
+      if (!t) return null;
       if (t === this.container) return null;
       if (!this.container.contains(t)) return null;
       // werkzeugeigene UI (Panel/Overlay/Hover/…) nie als Ziel wählen
@@ -966,9 +972,13 @@
     _resolveElement: function (a) {
       var elx = null;
       try { elx = this.container.querySelector(a.css); } catch (_) {}
-      if (elx && this.container.contains(elx)) return elx;
+      // Der CSS-Pfad zählt Geschwister (nth-of-type). Kommt davor ein Element
+      // hinzu — ein Cookie-Banner, ein eingeschobener Absatz —, trifft er still
+      // das Nachbarelement. Deshalb gilt ein Treffer nur, wenn auch der
+      // Fingerprint passt; sonst sucht der Fallback das richtige.
+      if (elx && this.container.contains(elx) && this._fingerprintPasst(elx, a.fingerprint)) return elx;
       // Fallback: unter allen gleichartigen Elementen per Fingerprint suchen
-      if (a.tag) {
+      if (a.tag && a.fingerprint) {
         // a.tag stammt aus importierter Fremd-JSON -> Selektor absichern
         var cands = [];
         try { cands = this.container.querySelectorAll(a.tag); } catch (_) { return null; }
@@ -976,14 +986,25 @@
         for (i = 0; i < cands.length; i++) {
           if (this._fingerprint(cands[i]) === a.fingerprint) { best = cands[i]; break; }
         }
-        if (!best && a.fingerprint) {
+        if (!best) {
           for (i = 0; i < cands.length; i++) {
-            if (this._fingerprint(cands[i]).indexOf(a.fingerprint.slice(0, 20)) === 0) { best = cands[i]; break; }
+            if (this._fingerprintPasst(cands[i], a.fingerprint)) { best = cands[i]; break; }
           }
         }
         if (best) return best;
       }
+      // Lieber keine Stelle als die falsche: Die Notiz zeigt dann „Stelle
+      // nicht gefunden“, statt still auf ein Nachbarelement zu zeigen.
       return null;
+    },
+    // Passt ein Element noch zum gespeicherten Fingerprint? Gleich, oder die
+    // ersten 20 Zeichen stimmen (kleine Textänderungen am Ende vertragen).
+    // Ohne Fingerprint (textloses Element ohne src/alt) lässt sich nichts
+    // prüfen — dann gilt der CSS-Pfad allein.
+    _fingerprintPasst: function (elx, fp) {
+      if (!fp) return true;
+      var jetzt = this._fingerprint(elx);
+      return jetzt === fp || jetzt.indexOf(fp.slice(0, 20)) === 0;
     },
     _selectElement: function (elm) {
       if (this._entwurfSchuetzen()) { this._setMode(null); return; }
@@ -1023,7 +1044,8 @@
         return a.kind === "element" || a.kind === "point";
       }));
       items.forEach(function (a, i) {
-        if (!self._resolveElement(a)) return;
+        var ziel = self._resolveElement(a);
+        if (!ziel) return;
         var marker, badge, label = (a.kind === "point" ? T.punktLabel : T.elementLabel) + " " + (i + 1);
         if (a.kind === "element") {
           marker = el("div", "kommentare-el-mark");
@@ -1037,6 +1059,10 @@
         }
         marker.dataset.annoId = a.id;
         marker.dataset.kind = a.kind;
+        // Aufgelöst wird beim Zeichnen, nicht bei jedem Scroll-Bild: Die
+        // Fingerprint-Prüfung liest textContent, und _positionOverlays läuft
+        // bei jedem Scrollen und jeder Größenänderung.
+        marker._ziel = ziel;
         badge.setAttribute("role", "button");
         badge.setAttribute("tabindex", "0");
         badge.setAttribute("aria-label", label + ": " + (a.body || ""));
@@ -1054,8 +1080,13 @@
       var base = this._overlayBase();
       this._overlayEl.querySelectorAll(".kommentare-el-mark,.kommentare-point-mark").forEach(function (marker) {
         var a = self.annos.get(marker.dataset.annoId);
-        var elx = a ? self._resolveElement(a) : null;
-        if (!elx || !self.container.contains(elx)) { marker.style.display = "none"; return; }
+        var elx = marker._ziel;
+        // Hängt das gemerkte Element nicht mehr im Container (DOM umgebaut),
+        // einmal neu auflösen.
+        if (a && (!elx || !elx.isConnected || !self.container.contains(elx))) {
+          elx = marker._ziel = self._resolveElement(a);
+        }
+        if (!a || !elx || !self.container.contains(elx)) { marker.style.display = "none"; return; }
         var r = elx.getBoundingClientRect();
         marker.style.display = "";
         if (marker.dataset.kind === "point") {
@@ -1625,6 +1656,19 @@
         }
         var bodyEl = el("div", "kommentare-note-body");
         bodyEl.textContent = a.body;
+        // Findet sich die Stelle nicht mehr (Text geändert, Element weg),
+        // sagt die Notiz das — vorher hing sie ohne Hinweis im Leeren, und ein
+        // Klick darauf tat scheinbar nichts.
+        var gefunden = a.kind === "element" || a.kind === "point"
+          ? !!self._resolveElement(a)
+          : self._marksOf(a.id).length > 0;
+        var hinweisEl = null;
+        if (!gefunden) {
+          note.classList.add("kommentare-note-verwaist");
+          hinweisEl = el("p", "kommentare-note-hinweis");
+          hinweisEl.textContent = T.stelleFehlt;
+          note.setAttribute("aria-label", note.getAttribute("aria-label") + " — " + T.stelleFehlt);
+        }
         var metaEl = el("div", "kommentare-note-meta");
         var nameEl = el("span");
         nameEl.textContent = a.author || T.platzhalterName;
@@ -1650,6 +1694,7 @@
           metaEl.appendChild(btnWrap);
         }
         note.appendChild(quoteEl);
+        if (hinweisEl) note.appendChild(hinweisEl);
         note.appendChild(bodyEl);
         note.appendChild(metaEl);
         note.addEventListener("click", function () { self._focusAnno(a.id); });

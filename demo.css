@@ -392,7 +392,7 @@ body{
    ========================================================================== */
 #gate-go,
 .nz-btn,
-.kommentare-btn,
+.kommentare-scope .kommentare-btn,
 .kommentare-fab{
   font-family:var(--nz-mono);font-weight:700;font-size:var(--nz-text-sm);
   letter-spacing:.06em;text-transform:uppercase;line-height:1;
@@ -408,30 +408,30 @@ body{
 }
 #gate-go:hover,
 .nz-btn:hover,
-.kommentare-btn:hover,
+.kommentare-scope .kommentare-btn:hover,
 .kommentare-fab:hover{
   background:var(--nz-surface);color:var(--nz-ink);border-color:var(--nz-ink);
   transform:translate(-2px,-2px);box-shadow:6px 6px 0 0 var(--nz-schatten);
 }
 #gate-go:active,
 .nz-btn:active,
-.kommentare-btn:active,
+.kommentare-scope .kommentare-btn:active,
 .kommentare-fab:active{
   transform:translate(4px,4px);box-shadow:0 0 0 0 var(--nz-schatten);
 }
 #gate-go:focus-visible,
 .nz-btn:focus-visible,
-.kommentare-btn:focus-visible,
+.kommentare-scope .kommentare-btn:focus-visible,
 .kommentare-fab:focus-visible{
   outline:var(--nz-strong-w) solid var(--nz-ink);outline-offset:3px;
 }
 /* Eingabefeld im Kommentar: derselbe Tinten-Ring wie an den Knöpfen. Das
    Werkzeug färbt den Rahmen beim Fokus in die Fokusfarbe — hier ist der
    Rahmen aber schon im Ruhezustand Tinte, ein Wechsel wäre unsichtbar. */
-.kommentare-compose textarea:focus{
+.kommentare-compose.kommentare-scope textarea:focus{
   outline:var(--nz-strong-w) solid var(--nz-ink);outline-offset:2px;box-shadow:none;
 }
-.kommentare-btn:disabled{
+.kommentare-scope .kommentare-btn:disabled{
   opacity:.45;cursor:not-allowed;transform:none;
   background:var(--nz-surface);color:var(--nz-ink);border-color:var(--nz-ink);
   box-shadow:4px 4px 0 0 var(--nz-schatten);
@@ -440,16 +440,16 @@ body{
 /* Primär: Signal-Grün auf Tinte — im CI die einzige eingefärbte Fläche */
 #gate-go,
 .nz-btn--primary,
-.kommentare-btn-primary,
+.kommentare-scope .kommentare-btn-primary,
 .kommentare-fab,
-.kommentare-mode-toggle.is-active{
+.kommentare-scope .kommentare-mode-toggle.is-active{
   background:var(--nz-signal);color:#000;border-color:#000;
 }
 #gate-go:hover,
 .nz-btn--primary:hover,
-.kommentare-btn-primary:hover,
+.kommentare-scope .kommentare-btn-primary:hover,
 .kommentare-fab:hover,
-.kommentare-mode-toggle.is-active:hover{background:var(--nz-signal);color:#000}
+.kommentare-scope .kommentare-mode-toggle.is-active:hover{background:var(--nz-signal);color:#000}
 
 /* Größen: die kleinen Knöpfe an einer Notiz sind .nz-btn--sm */
 #gate-go{width:100%;padding:var(--nz-space-4) var(--nz-space-5)}
@@ -459,18 +459,18 @@ body{
 .nz-btn--lg{padding:18px 30px;font-size:var(--nz-text-base)}
 /* Die leise Stufe: weiß mit gestrichelter Linie (Regel 17) — nie durchsichtig */
 .nz-btn--leise,.nz-btn--leise:hover{border-style:dashed}
-.kommentare-btn{padding:var(--nz-space-3) 18px}
-.kommentare-btn.kommentare-icon{padding:var(--nz-space-3);min-width:auto}
+.kommentare-scope .kommentare-btn{padding:var(--nz-space-3) 18px}
+.kommentare-scope .kommentare-btn.kommentare-icon{padding:var(--nz-space-3);min-width:auto}
 .kommentare-fab{width:56px;height:56px;padding:0;font-size:var(--nz-text-lg)}
-.kommentare-note-actions .kommentare-btn{
+.kommentare-scope .kommentare-note-actions .kommentare-btn{
   padding:9px 14px;font-size:var(--nz-text-xs);box-shadow:3px 3px 0 0 var(--nz-schatten);
 }
-.kommentare-note-actions .kommentare-btn:hover{box-shadow:5px 5px 0 0 var(--nz-schatten)}
+.kommentare-scope .kommentare-note-actions .kommentare-btn:hover{box-shadow:5px 5px 0 0 var(--nz-schatten)}
 
 @media(prefers-reduced-motion:reduce){
-  #gate-go,.nz-btn,.kommentare-btn,.kommentare-fab,.gate-theme,.nz-umschalter{transition:none}
-  #gate-go:hover,.nz-btn:hover,.kommentare-btn:hover,.kommentare-fab:hover,
-  #gate-go:active,.nz-btn:active,.kommentare-btn:active,.kommentare-fab:active,
+  #gate-go,.nz-btn,.kommentare-scope .kommentare-btn,.kommentare-fab,.gate-theme,.nz-umschalter{transition:none}
+  #gate-go:hover,.nz-btn:hover,.kommentare-scope .kommentare-btn:hover,.kommentare-fab:hover,
+  #gate-go:active,.nz-btn:active,.kommentare-scope .kommentare-btn:active,.kommentare-fab:active,
   .gate-theme:hover,.gate-theme:active,.nz-umschalter:hover,.nz-umschalter:active{transform:none}
   .nz-frage-zeichen{transition:none}
 }
@@ -557,7 +557,7 @@ body{
 .nz-demo .kommentare-scope{--k-paper:var(--nz-surface)}
 
 /* Radius immer 0 — auch dort, wo das Werkzeug feste Rundungen setzt */
-mark.kommentare-mark,.kommentare-el-mark,.kommentare-hover{border-radius:0}
+.kommentare-scope mark.kommentare-mark,.kommentare-el-mark,.kommentare-hover{border-radius:0}
 
 /* Die breite Kante links steht nur Hinweisfeldern zu (Regel 24) — eine
    Notiz ist keins. Der Bezug zur Markierung entsteht über den Klick. */
